@@ -291,6 +291,10 @@ export async function enrichImageText(mails: SchoolEmail[], read: ReadImage) {
         r = extracted.get(hash);
       audit.push({
         image: index + 1,
+        digest: hash,
+        bytes: Buffer.byteLength(image.data, "base64"),
+        width: image.width,
+        height: image.height,
         status: r?.status ?? "not read",
         passes: passes.get(hash) ?? 0,
         notes: r?.notes ?? [

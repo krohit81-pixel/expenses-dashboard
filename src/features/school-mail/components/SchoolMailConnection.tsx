@@ -194,6 +194,25 @@ export function SchoolMailConnection({
                           {note}
                         </p>
                       ))}
+                      {mail.receivedAt && image.digest && (
+                        <a
+                          className="text-xs font-semibold underline"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          href={`/api/school-mail/image?${new URLSearchParams({
+                            provider: mail.mailbox ?? "yahoo",
+                            day: new Date(mail.receivedAt).toLocaleDateString(
+                              "en-CA",
+                              { timeZone: "Asia/Kolkata" },
+                            ),
+                            message: mail.id,
+                            image: String(image.image),
+                            digest: image.digest,
+                          })}`}
+                        >
+                          Open original image
+                        </a>
+                      )}
                     </li>
                   ))}
                 </ul>

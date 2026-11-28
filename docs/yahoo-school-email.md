@@ -305,3 +305,16 @@ pages and inaccessible image hosts still require separate support/access. No
 reader can restore text absent from a low-resolution original. An image-heavy
 backlog can require more processing than the current function budget; warnings
 remain visible and the reporting cutoff never silently skips failed preparation.
+
+### Original image inspection (v4.4.5)
+
+Source previews now show a login-protected **Open original image** link per
+image. The endpoint `/api/school-mail/image` reuses the existing Atlas gate,
+configured inboxes, date bounds and school sender filter. Stable message identity
+and a SHA-256 content digest prevent returning a different source after a failed
+or changed download. Responses are bounded raw PNG/JPEG bytes (not base64 JSON),
+private/no-store, nosniff and sandboxed. The image metadata catalog contains sizes,
+dimensions and digests only, behind the same authentication. Nothing is sent to
+Telegram, saved to report history or passed to an LLM by this inspection endpoint.
+MIME wire-size metadata is shown separately from decoded byte count so truncated
+or corrupt downloads can be distinguished from OCR errors.

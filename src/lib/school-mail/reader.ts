@@ -43,6 +43,10 @@ export interface SchoolEmail {
     status: string;
     passes: number;
     notes: string[];
+    digest?: string;
+    bytes?: number;
+    width?: number;
+    height?: number;
   }[];
   bodyStatus: "complete" | "truncated" | "unavailable";
 }
@@ -262,6 +266,7 @@ export async function readSchoolMailbox(
               if (bytes.length > maxBytes)
                 throw new Error("Image byte budget reached");
               image = validatedImage(bytes);
+              if (image) image.mimeBytes = match.size;
             } else if (/^data:image\/(png|jpeg);base64,/i.test(reference)) {
               const encoded = reference
                 .slice(reference.indexOf(",") + 1)
