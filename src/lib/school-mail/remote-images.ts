@@ -36,6 +36,7 @@ export function publicImageAddress(address: string): boolean {
         globalV6.check(address, "ipv6") &&
         !blocked.check(address, "ipv6");
 }
+export class ImageRetrievalError extends Error {}
 export function approvedImageUrl(value: string, hosts: string[]): URL {
   const url = new URL(value);
   if (
@@ -46,13 +47,20 @@ export function approvedImageUrl(value: string, hosts: string[]): URL {
     isIP(url.hostname) ||
     !hosts.includes(url.hostname.toLowerCase())
   )
-    throw new Error("Image host is not approved");
+    throw new ImageRetrievalError(
+      `Image host ${url.hostname} is not approved in SCHOOL_MAIL_IMAGE_HOSTS`,
+    );
   return url;
 }
-/** Pinned DNS prevents rebinding. No redirects, cookies, auth or Referer.
+/** Pinned DNS prevents rebinding. Redirects require the same explicit host
+ * approvals and public-address checks at every hop. No cookies/auth/Referer.
  * Exact hosts must be approved separately; no email can expand that list.
  */
-export async function downloadRemoteImage(value: string, hosts: string[]) {
+export async function downloadRemoteImage(
+  value: string,
+  hosts: string[],
+  redirects = 0,
+): Promise<ReturnType<typeof validatedImage>> {
   const url = approvedImageUrl(value, hosts);
   let timeout: ReturnType<typeof setTimeout>;
   const addresses = await Promise.race([
@@ -66,12 +74,15 @@ export async function downloadRemoteImage(value: string, hosts: string[]) {
     addresses.some((a) => !publicImageAddress(a.address))
   )
     throw new Error("Image address is not public");
-  const address = addresses[0];
-  return new Promise<ReturnType<typeof validatedImage>>((resolve, reject) => {
+  const address =
+    addresses.find((address) => address.family === 4) ?? addresses[0];
+  const result = await new Promise<
+    ReturnType<typeof validatedImage> | { redirect: string }
+  >((resolve, reject) => {
     let settled = false;
     function finish(
       error: Error | null,
-      image: ReturnType<typeof validatedImage> = null,
+      image: ReturnType<typeof validatedImage> | { redirect: string } = null,
     ) {
       if (settled) return;
       settled = true;
@@ -90,6 +101,28 @@ export async function downloadRemoteImage(value: string, hosts: string[]) {
           callback(null, address.address, address.family),
       },
       (res) => {
+        if ([301, 302, 303, 307, 308].includes(res.statusCode ?? 0)) {
+          if (!res.headers.location)
+            finish(
+              new ImageRetrievalError("Image redirect has no destination"),
+            );
+          else {
+            try {
+              finish(null, {
+                redirect: new URL(res.headers.location, url).href,
+              });
+            } catch {
+              finish(
+                new ImageRetrievalError(
+                  "Image redirect has an invalid destination",
+                ),
+              );
+            }
+          }
+          res.destroy();
+          req.destroy();
+          return;
+        }
         if (
           res.statusCode !== 200 ||
           !/^image\/(png|jpeg)(?:;|$)/i.test(
@@ -99,7 +132,11 @@ export async function downloadRemoteImage(value: string, hosts: string[]) {
         ) {
           // Reject before destroying the socket: already-closed requests need
           // not emit another error event in response to destroy(error).
-          finish(new Error("Unsupported image response"));
+          finish(
+            new ImageRetrievalError(
+              `Image host ${url.hostname} returned HTTP ${res.statusCode}; type ${String(res.headers["content-type"] ?? "unknown").match(/^[a-z0-9.+-]+\/[a-z0-9.+-]+/i)?.[0] ?? "unknown"}`,
+            ),
+          );
           res.destroy();
           req.destroy();
           return;
@@ -133,4 +170,14 @@ export async function downloadRemoteImage(value: string, hosts: string[]) {
     );
     req.end();
   });
+  if (result && "redirect" in result) {
+    if (redirects >= 2)
+      throw new ImageRetrievalError("Image redirect limit reached");
+    return downloadRemoteImage(result.redirect, hosts, redirects + 1);
+  }
+  if (!result)
+    throw new ImageRetrievalError(
+      "Image bytes could not be decoded within the image limits",
+    );
+  return result;
 }

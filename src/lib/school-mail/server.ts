@@ -40,7 +40,10 @@ export function schoolMailSettings() {
     reportEnabled: serverEnv.SCHOOL_MAIL_REPORT_ENABLED === "true",
   };
 }
-export async function checkSchoolMail(mode: "test" | "read") {
+export async function checkSchoolMail(
+  mode: "test" | "read",
+  readLimit?: number,
+) {
   const accounts = schoolMailAccounts().filter((a) => a.email && a.password);
   if (!accounts.length)
     throw new SchoolMailError(
@@ -49,7 +52,10 @@ export async function checkSchoolMail(mode: "test" | "read") {
   const results = await Promise.all(
     accounts.map(async (account) => ({
       provider: account.provider!,
-      result: await readSchoolMailbox(account, mode),
+      result: await readSchoolMailbox(
+        { ...account, ...(readLimit ? { readLimit } : {}) },
+        mode,
+      ),
     })),
   );
   return {

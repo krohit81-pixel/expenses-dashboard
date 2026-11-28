@@ -71,7 +71,7 @@ The reader inspects the HTML alternative so image-only content is detected even
 when a plain-text alternative contains only a notification. CID-referenced inline
 PNG/JPEG images are fetched from the same read-only IMAP connection. Hosted images
 are fetched only from exact approved `SCHOOL_MAIL_IMAGE_HOSTS` entries. No host is
-trusted merely because it appears in an email; inspect the actual email source
+trusted merely because it appears in an email or redirect; inspect the actual email source
 before approving a school/CDN hostname. Remote loading can register an email open
 with the sender; tiny explicitly sized tracking pixels are skipped, but this
 is not a guarantee against all tracking.
@@ -93,7 +93,7 @@ images are flagged, not silently omitted. Base64 image bytes are removed before
 returning results to the browser and are not saved to the report database.
 
 Hosted image requests use HTTPS, validated public IPs pinned to the connection,
-exact hosts, bounded size/time, no redirects, no cookies, no authentication and
+exact hosts, bounded size/time, at most two redirects with every destination independently approved, no cookies, no authentication and
 no Referer. Unsupported image types, data URLs and CSS background images are
 flagged for original-email review. ManageBac discussion links are never opened.
 

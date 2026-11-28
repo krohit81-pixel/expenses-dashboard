@@ -80,7 +80,7 @@ describe("approved remote image transport", () => {
       downloadRemoteImage("https://images.school.test/table.png", [
         "images.school.test",
       ]),
-    ).rejects.toThrow("Unsupported");
+    ).rejects.toThrow("no destination");
     expect(mocks.request).toHaveBeenCalledTimes(1);
   });
   it("settles rejected responses even when socket destruction emits no error", async () => {
@@ -106,6 +106,73 @@ describe("approved remote image transport", () => {
       downloadRemoteImage("https://images.school.test/table.png", [
         "images.school.test",
       ]),
-    ).rejects.toThrow("Unsupported image response");
+    ).rejects.toThrow("no destination");
+  });
+  it("follows an approved image redirect with a fresh pinned connection", async () => {
+    const png = Buffer.alloc(32);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
+    png.write("IHDR", 12);
+    png.writeUInt32BE(640, 16);
+    png.writeUInt32BE(240, 20);
+    let calls = 0;
+    mocks.request.mockImplementation((_url, _options, onResponse) => {
+      const req = Object.assign(new EventEmitter(), {
+        end: vi.fn(),
+        destroy: vi.fn(),
+      });
+      req.destroy.mockImplementation(() => {
+        queueMicrotask(() => req.emit("close"));
+        return req;
+      });
+      req.end.mockImplementation(() =>
+        queueMicrotask(() => {
+          const redirect = calls++ === 0;
+          const res = Object.assign(new PassThrough(), {
+            statusCode: redirect ? 302 : 200,
+            headers: redirect
+              ? { location: "https://cdn.school.test/table.png" }
+              : { "content-type": "image/png" },
+          });
+          onResponse(res);
+          if (!res.destroyed) res.end(png);
+        }),
+      );
+      return req;
+    });
+    expect(
+      (
+        await downloadRemoteImage("https://images.school.test/a", [
+          "images.school.test",
+          "cdn.school.test",
+        ])
+      )?.mediaType,
+    ).toBe("image/png");
+    expect(mocks.lookup).toHaveBeenCalledTimes(2);
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+  });
+  it("does not connect to an unapproved redirect destination", async () => {
+    mocks.request.mockImplementation((_url, _options, onResponse) => {
+      const req = Object.assign(new EventEmitter(), {
+        end: vi.fn(),
+        destroy: vi.fn(),
+      });
+      req.end.mockImplementation(() =>
+        queueMicrotask(() =>
+          onResponse(
+            Object.assign(new PassThrough(), {
+              statusCode: 302,
+              headers: { location: "https://other.test/a?secret=hidden" },
+            }),
+          ),
+        ),
+      );
+      return req;
+    });
+    await expect(
+      downloadRemoteImage("https://images.school.test/a", [
+        "images.school.test",
+      ]),
+    ).rejects.toThrow("Image host other.test is not approved");
+    expect(mocks.request).toHaveBeenCalledTimes(1);
   });
 });

@@ -48,6 +48,15 @@ export function SchoolMailConnection({
         >
           Preview daily report
         </Button>
+        <Button
+          name="mode"
+          value="latest"
+          type="submit"
+          variant="outline"
+          disabled={!configured || !sendersConfigured || pending}
+        >
+          Read latest email
+        </Button>
       </form>
       <div aria-live="polite" role="status">
         {pending && <p>Checking School mails…</p>}

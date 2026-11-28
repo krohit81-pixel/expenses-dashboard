@@ -7,7 +7,7 @@ import {
   MAX_IMAGE_BYTES,
   type EmailImage,
 } from "./images";
-import { downloadRemoteImage } from "./remote-images";
+import { downloadRemoteImage, ImageRetrievalError } from "./remote-images";
 import { ImapFlow } from "imapflow";
 import { bodyText, matchesSender, parseSenders, selectBody } from "./content";
 
@@ -18,6 +18,7 @@ export interface SchoolMailConfig {
   senders?: string;
   folder?: string;
   imageHosts?: string;
+  readLimit?: number;
 }
 export interface SchoolEmail {
   id: string;
@@ -149,11 +150,14 @@ export async function readSchoolMailbox(
                 dated(m) < window.end.valueOf())),
         )
         .sort((a, b) => b.uid - a.uid);
-      result.moreCandidates ||= eligible.length > (window ? 50 : 20);
+      const limit = window
+        ? 50
+        : Math.max(1, Math.min(20, config.readLimit ?? 20));
+      result.moreCandidates ||= eligible.length > limit;
       let imageBudget = 8 * MAX_IMAGE_BYTES;
       let imageAttempts = 0;
 
-      for (const message of eligible.slice(0, window ? 50 : 20)) {
+      for (const message of eligible.slice(0, limit)) {
         const from = message.envelope!.from![0];
         let body = "";
         let bodyStatus: SchoolEmail["bodyStatus"] = "unavailable";
@@ -245,9 +249,11 @@ export async function readSchoolMailbox(
             if (!image) throw new Error("Invalid image");
             imageBudget -= Buffer.byteLength(image.data, "base64");
             images.push(image);
-          } catch {
+          } catch (error) {
             imageNotes.push(
-              "An embedded or hosted image was not loaded. Check the original email; hosted images require an approved SCHOOL_MAIL_IMAGE_HOSTS entry.",
+              error instanceof ImageRetrievalError
+                ? error.message
+                : "An embedded or hosted image was not loaded. Check the original email; hosted images require an approved SCHOOL_MAIL_IMAGE_HOSTS entry.",
             );
           }
         }
