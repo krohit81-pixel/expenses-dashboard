@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { selectReportImageFacts } from "./report-image-facts";
+import {
+  selectReportImageFacts,
+  literalPolicyFacts,
+} from "./report-image-facts";
 import { buildReport, dailyWindow } from "./report";
 import type { ImageFact } from "./image-extraction";
 import type { SchoolEmail } from "./reader";
@@ -32,11 +35,77 @@ const later: ImageFact[] = [
   },
 ];
 describe("parent-action image detail selection", () => {
+  it("keeps wrapped eligibility conditions with a policy quote", () => {
+    const policy =
+      "No refunds will be issued\nif a student discontinues after the deadline.";
+    expect(literalPolicyFacts(`[Image 3]\n${policy}`)).toContainEqual({
+      kind: "action",
+      image: 3,
+      text: policy,
+    });
+  });
+  it("preserves literal policy clauses missing from the optional AI fact list", async () => {
+    const policy =
+      "No refunds will be issued if a student discontinues the service at any time.";
+    const source = `[Image 1]\n${first.map((f) => f.text).join("\n")}\n[Image 3]\no ${policy}\nStudents must use their ID cards to access cafeteria services.`;
+    expect(literalPolicyFacts(source)).toContainEqual({
+      kind: "action",
+      image: 3,
+      text: policy,
+    });
+    const mail: SchoolEmail = {
+      id: "cafeteria",
+      address: "school@example.test",
+      sender: "School",
+      subject: "Cafeteria reminder",
+      receivedAt: null,
+      unread: true,
+      bodyStatus: "complete",
+      body: "Enrol for cafeteria.",
+      imageText: source,
+      imageFacts: first,
+    };
+    const report = await buildReport(
+      [mail],
+      dailyWindow(new Date("2026-11-28T00:00:00Z")),
+      async () =>
+        JSON.stringify({
+          items: [
+            {
+              emailId: 1,
+              category: "Actions for parents",
+              summary: "Pay cafeteria fees.",
+            },
+          ],
+        }),
+    );
+    expect(report).toContain(policy);
+    expect(report).toContain("ID cards");
+    expect(report).toContain("image 3");
+    expect(
+      literalPolicyFacts("General school news. Decorative school logo."),
+    ).toEqual([]);
+  });
+  it("does not let repeated wallet instructions displace a refund restriction", () => {
+    const wallet = Array.from({ length: 15 }, (_, i): ImageFact => ({
+      kind: "action",
+      image: 3,
+      text: `Recharge the wallet using method ${i}.`,
+    }));
+    const refund: ImageFact = {
+      kind: "action",
+      image: 3,
+      text: "No refunds will be issued for discontinued service.",
+    };
+    expect(selectReportImageFacts([...first, ...wallet, refund])).toContain(
+      refund,
+    );
+  });
   it("does not let first-page facts starve later-page requirements", () => {
     const chosen = selectReportImageFacts([...first, ...later]);
     expect(chosen).toHaveLength(12);
     for (const fact of later) expect(chosen).toContain(fact);
-    expect(chosen[0].kind).toBe("materials");
+    expect(chosen[0].text).toContain("No refunds");
   });
   it("shares the cap across ten images even when one contains many facts", () => {
     const facts: ImageFact[] = [
