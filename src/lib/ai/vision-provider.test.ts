@@ -33,6 +33,10 @@ describe("configured image provider", () => {
       inlineData: { mimeType: "image/png", data: "synthetic-base64" },
     });
     expect(body.generationConfig.maxOutputTokens).toBe(8192);
+    expect(body.generationConfig.responseMimeType).toBe("application/json");
+    expect(body.generationConfig.responseJsonSchema.required).toContain(
+      "facts",
+    );
   });
   it("sends image blocks to Anthropic when it is the configured provider", async () => {
     env.ANTHROPIC_API_KEY = "test-anthropic";
@@ -56,6 +60,9 @@ describe("configured image provider", () => {
         data: "synthetic-base64",
       },
     });
+    expect(
+      JSON.parse(mock.mock.calls[0][1].body).output_config.format.type,
+    ).toBe("json_schema");
   });
   it("does not treat token-truncated image output as a successful extraction", async () => {
     vi.stubGlobal(

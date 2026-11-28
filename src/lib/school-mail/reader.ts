@@ -11,6 +11,7 @@ import { downloadRemoteImage, ImageRetrievalError } from "./remote-images";
 import { ImapFlow } from "imapflow";
 import { bodyText, matchesSender, parseSenders, selectBody } from "./content";
 import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
+import type { ImageFact } from "./image-extraction";
 
 export interface SchoolMailConfig {
   provider?: "yahoo" | "gmail";
@@ -35,6 +36,14 @@ export interface SchoolEmail {
   imageText?: string;
   imageStatus?: "none" | "pending" | "complete" | "partial";
   imageNotes?: string[];
+  imageFacts?: ImageFact[];
+  imageReferenceCount?: number;
+  imageAudit?: {
+    image: number;
+    status: string;
+    passes: number;
+    notes: string[];
+  }[];
   bodyStatus: "complete" | "truncated" | "unavailable";
 }
 export interface SchoolMailResult {
@@ -164,6 +173,7 @@ export async function readSchoolMailbox(
         let bodyStatus: SchoolEmail["bodyStatus"] = "unavailable";
         const images: EmailImage[] = [];
         const imageNotes: string[] = [];
+        let skippedPixels = 0;
         let html = "";
         const part =
           htmlBody(message.bodyStructure) ?? selectBody(message.bodyStructure);
@@ -193,11 +203,21 @@ export async function readSchoolMailbox(
             /* Preserve metadata and explicitly flag missing body. */
           }
         }
-        const parts = imageParts(message.bodyStructure);
+        const htmlRefs = html ? imageReferences(html) : [];
+        const parts = imageParts(
+          message.bodyStructure,
+          new Set(
+            htmlRefs.filter((ref) => /^cid:/i.test(ref)).map(normalizeCid),
+          ),
+        );
         const refs = html
-          ? imageReferences(html)
+          ? htmlRefs
           : parts.map((p) =>
-              p.id ? `cid:${normalizeCid(p.id)}` : "unsupported-image-source",
+              p.id
+                ? `cid:${normalizeCid(p.id)}`
+                : p.part
+                  ? `mime:${p.part}`
+                  : "unsupported-image-source",
             );
         for (const reference of refs.slice(0, limits.referencesPerEmail)) {
           if (
@@ -215,9 +235,11 @@ export async function readSchoolMailbox(
           try {
             const maxBytes = Math.min(MAX_IMAGE_BYTES, imageBudget);
             let image: EmailImage | null = null;
-            if (/^cid:/i.test(reference)) {
-              const match = parts.find(
-                (p) => p.id && normalizeCid(p.id) === normalizeCid(reference),
+            if (/^(cid|mime):/i.test(reference)) {
+              const match = parts.find((p) =>
+                reference.startsWith("mime:")
+                  ? p.part === reference.slice(5)
+                  : p.id && normalizeCid(p.id) === normalizeCid(reference),
               );
               if (
                 !match?.part ||
@@ -232,12 +254,26 @@ export async function readSchoolMailbox(
                 { uid: true, maxBytes: maxBytes + 1 },
               );
               const chunks: Buffer[] = [];
-              for await (const chunk of downloaded.content)
+              for await (const chunk of downloaded.content) {
+                imageBudget -= chunk.length;
                 chunks.push(Buffer.from(chunk));
+              }
               const bytes = Buffer.concat(chunks);
               if (bytes.length > maxBytes)
                 throw new Error("Image byte budget reached");
               image = validatedImage(bytes);
+            } else if (/^data:image\/(png|jpeg);base64,/i.test(reference)) {
+              const encoded = reference
+                .slice(reference.indexOf(",") + 1)
+                .replace(/\s/g, "");
+              if (
+                encoded.length > Math.ceil(maxBytes / 3) * 4 ||
+                !/^[a-z0-9+/]*={0,2}$/i.test(encoded)
+              )
+                throw new Error("Inline data image is too large or invalid");
+              const decoded = Buffer.from(encoded, "base64");
+              imageBudget -= decoded.length;
+              image = validatedImage(decoded);
             } else if (/^https:/i.test(reference)) {
               const hosts = (config.imageHosts ?? "")
                 .split(";")
@@ -254,10 +290,17 @@ export async function readSchoolMailbox(
                   imageDeadline,
                   Date.now() + limits.remoteImageMs,
                 ),
+                onBytes: (bytes) => {
+                  imageBudget -= bytes;
+                },
               });
             } else throw new Error("Unsupported image source");
             if (!image) throw new Error("Invalid image");
-            imageBudget -= Buffer.byteLength(image.data, "base64");
+            // Skip decoded tracking pixels even when HTML has no size attrs.
+            if ((image.width ?? 4) <= 3 && (image.height ?? 4) <= 3) {
+              skippedPixels++;
+              continue;
+            }
             images.push(image);
           } catch (error) {
             imageNotes.push(
@@ -292,6 +335,7 @@ export async function readSchoolMailbox(
               ? "pending"
               : "none",
           imageNotes,
+          imageReferenceCount: refs.length - skippedPixels,
         });
       }
       return result;

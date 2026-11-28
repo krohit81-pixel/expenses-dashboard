@@ -60,7 +60,11 @@ export function approvedImageUrl(value: string, hosts: string[]): URL {
 export async function downloadRemoteImage(
   value: string,
   hosts: string[],
-  options: { maxBytes?: number; deadlineAt?: number } = {},
+  options: {
+    maxBytes?: number;
+    deadlineAt?: number;
+    onBytes?: (bytes: number) => void;
+  } = {},
   redirects = 0,
 ): Promise<ReturnType<typeof validatedImage>> {
   const deadlineAt = options.deadlineAt ?? Date.now() + limits.remoteImageMs;
@@ -158,6 +162,7 @@ export async function downloadRemoteImage(
         const chunks: Buffer[] = [];
         let size = 0;
         res.on("data", (chunk: Buffer) => {
+          options.onBytes?.(chunk.length);
           size += chunk.length;
           if (size > maxBytes) {
             finish(new Error("Image size limit"));
@@ -193,7 +198,7 @@ export async function downloadRemoteImage(
     return downloadRemoteImage(
       result.redirect,
       hosts,
-      { maxBytes, deadlineAt },
+      { maxBytes, deadlineAt, onBytes: options.onBytes },
       redirects + 1,
     );
   }

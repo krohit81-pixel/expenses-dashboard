@@ -22,6 +22,34 @@ const mail: SchoolEmail = {
 };
 const window = dailyWindow(new Date("2026-11-28T00:00:00Z"));
 describe("School mails reporting", () => {
+  it("retains grounded parent requirements even when the short AI summary omits them", async () => {
+    const quoted = {
+      ...mail,
+      imageText:
+        "Enroll by 28 November. Bring school ID. No refund after enrolment.",
+      imageFacts: [
+        { kind: "date" as const, text: "Enroll by 28 November." },
+        { kind: "materials" as const, text: "Bring school ID." },
+        { kind: "action" as const, text: "No refund after enrolment." },
+        { kind: "amount" as const, text: "Pay Rs 900." },
+      ],
+    };
+    const report = await buildReport([quoted], window, async () =>
+      JSON.stringify({
+        items: [
+          {
+            emailId: 1,
+            category: "Actions for parents",
+            summary: "Enrol for cafeteria services.",
+          },
+        ],
+      }),
+    );
+    expect(report).toContain("Details quoted from images");
+    expect(report).toContain("Bring school ID.");
+    expect(report).toContain("No refund after enrolment.");
+    expect(report).not.toContain("Pay Rs 900");
+  });
   it("aborts stalled summarization without presenting an incomplete report", async () => {
     vi.useFakeTimers();
     try {
