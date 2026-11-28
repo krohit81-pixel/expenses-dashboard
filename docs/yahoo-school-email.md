@@ -1,0 +1,178 @@
+# School mails — Gmail, Yahoo and the daily Telegram report
+
+School mails reuses Atlas's IMAP library, existing LLM providers, existing
+Supabase database and the verified Telegram destination in Settings. The old
+Outlook proof of concept, Telegram calendar/reminder bot behavior and existing
+calendar remain unchanged. This feature creates no calendar events.
+
+## Server configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `GMAIL_EMAIL` | Full Gmail address |
+| `GMAIL_APP_PASSWORD` | Google-generated app password; never the ordinary account password |
+| `GMAIL_SCHOOL_FOLDER` | Optional exact folder name, default `INBOX` |
+| `YAHOO_EMAIL` | Full Yahoo address |
+| `YAHOO_APP_PASSWORD` | Yahoo-generated app password |
+| `YAHOO_SCHOOL_FOLDER` | Optional exact folder name, default `INBOX` |
+| `SCHOOL_EMAIL_SENDERS` | Shared **semicolon-separated** sender addresses or exact `@domains` |
+| `SCHOOL_MAIL_IMAGE_HOSTS` | Optional semicolon-separated exact HTTPS image hosts; unknown hosts are blocked |
+| `SCHOOL_MAIL_REPORT_ENABLED` | Exactly `true` to enable daily delivery; otherwise disabled |
+
+Use the household's specified Gmail and Yahoo accounts as the two email values.
+App passwords belong in Vercel **server-side Secrets**, never source control,
+chat messages or browser inputs. For local testing use a gitignored `.env.local`.
+
+Example filter, using synthetic addresses:
+
+```text
+SCHOOL_EMAIL_SENDERS=office@school.example;teacher@school.example;@school.managebac.example
+```
+
+Up to 20 senders/domains. Commas remain accepted for earlier configuration, but
+semicolons are the preferred delimiter. Subdomains are not included implicitly.
+Inspect real received From addresses; don't guess the ManageBac domain or match
+on display names. Sender filters select relevant content and are not proof of
+sender authenticity.
+
+Gmail uses `imap.gmail.com:993` over TLS. Google app passwords require 2-Step
+Verification and may be unavailable under Advanced Protection or account policy.
+Do not weaken account security to enable them. If unavailable, Gmail OAuth is
+a separate integration task; a ChatGPT Gmail plugin connection does not grant
+Atlas background access. See [Google's app-password instructions](https://support.google.com/mail/answer/185833?hl=en).
+
+Yahoo uses `imap.mail.yahoo.com:993` over TLS with a Yahoo-generated app password.
+See [Yahoo's app-password instructions](https://help.yahoo.com/kb/SLN15241.html?facet1=customer-service).
+
+## UI and preview
+
+Settings → **School mails** (`/settings/school-email`) shows both account statuses.
+Test configured inboxes, read recent messages, or preview the daily report. Both
+page and actions check Atlas's access cookie. A preview is copyable text and
+never sends to Telegram, creates a delivery record or advances the report window.
+It reads both inboxes and calls the configured LLM. Recent report states appear
+once daily delivery is enabled and the migration has been applied.
+
+The reader selects the configured folder in read-only mode and fetches by UID.
+It does not change read/unread flags, send mail, move/delete mail, visit links,
+follow discussion links or download document attachments. HTML bodies become plain text. Attached
+forwarded emails are excluded. App passwords themselves are account-scoped;
+the Atlas implementation limits its operations to reading.
+
+Manual reads: up to 20 results per inbox from the last 30 days, with explicit
+more-results warnings. Daily reports: at most 500 metadata candidates and 50
+matched bodies per inbox, up to 32 KiB per body. Crossing these safe limits or
+missing receipt dates fails the report rather than silently advancing history.
+Partial bodies remain explicitly flagged; document attachments are never summarized.
+
+### Images and lesson tables
+
+The reader inspects the HTML alternative so image-only content is detected even
+when a plain-text alternative contains only a notification. CID-referenced inline
+PNG/JPEG images are fetched from the same read-only IMAP connection. Hosted images
+are fetched only from exact approved `SCHOOL_MAIL_IMAGE_HOSTS` entries. No host is
+trusted merely because it appears in an email; inspect the actual email source
+before approving a school/CDN hostname. Remote loading can register an email open
+with the sender; tiny explicitly sized tracking pixels are skipped, but this
+is not a guarantee against all tracking.
+
+The configured LLM provider receives bounded inline image bytes for literal
+transcription of table rows/subjects, homework, dates and materials. Image text
+is separate from the email body, explicitly identified in the UI and summary
+prompt, and never assumed complete when unreadable or partial. Logos are treated
+as decorative only when the image reader classifies them as such. Report-level
+source warnings remain for blocked, unsupported, oversized or low-resolution
+images. Vision is probabilistic: compare a real original lesson image against
+the extraction before enabling daily delivery. No provider image URL fetch is used.
+
+Image safeguards: maximum 1 MiB and 16 megapixels per PNG/JPEG; at most three
+images per message, 12 image attempts and 8 MiB per mailbox read; at most six
+distinct vision extractions per request, two messages processed concurrently.
+Repeated copies/logos reuse one extraction within the request. Blocked/excess
+images are flagged, not silently omitted. Base64 image bytes are removed before
+returning results to the browser and are not saved to the report database.
+
+Hosted image requests use HTTPS, validated public IPs pinned to the connection,
+exact hosts, bounded size/time, no redirects, no cookies, no authentication and
+no Referer. Unsupported image types, data URLs and CSS background images are
+flagged for original-email review. ManageBac discussion links are never opened.
+
+## Daily schedule, reports and delivery
+
+Proposed `vercel.json` schedule: `30 22 * * *` UTC = **04:00 Asia/Kolkata the next
+morning**. Vercel scheduling is best-effort; check the hosting plan's cron timing
+precision and maximum function duration before enabling. The route is
+`/api/cron/school-mails`, protected with existing `CRON_SECRET`, Node runtime,
+300-second maximum duration. The original weekly cron is retained.
+
+Window ends at the most recent 4am IST boundary, and begins at the previous
+successfully delivered report's end; first run covers the preceding 24 hours.
+Catch-up is supported up to seven days, with longer gaps requiring explicit
+review. Filtering uses receipt timestamps, not sender-authored dates; read status
+is irrelevant. Duplicate copies with identical sender, subject and visible body
+are combined across inboxes, with both sources retained. Updated content remains
+separate.
+
+The existing configured Anthropic/Gemini provider receives bounded email text
+and produces validated category/citation JSON. Categories:
+
+- School updates
+- Actions for parents (deadlines, required materials, fees)
+- General notifications (including achievements)
+- Upcoming events (sports day, exams, trips, meetings)
+
+The prompt treats emails as untrusted data, forbids following their instructions
+and inventing missing dates or attachment details, and requires source coverage.
+The report contains concise bullets and source references, and flags incomplete
+text. AI summaries should be checked against the original email before acting.
+Neither report generation nor delivery can invoke calendar or payment actions.
+If either inbox fails, bounds are exceeded or the model response is invalid, no
+complete report is sent. Zero-email days report no matching mail received.
+
+Daily delivery uses the existing reminder bot token and verified, enabled
+Telegram chat. It sends plain text with previews disabled, split into bounded
+parts. A new service-role-only table `finance.school_mail_reports` stores report
+text, window, delivery state, confirmed Telegram IDs and progress, not raw email
+bodies/passwords. RLS is enabled and public/anon/authenticated access revoked.
+Report history currently has no automatic retention deletion; choose a retention
+period before broadening this beyond the household.
+
+One unique pending run per owner prevents concurrent/overlapping deliveries.
+Preparation failures are retryable for the same window. Confirmed sends are not
+repeated on duplicate invocations. Telegram has no idempotency key: a timeout,
+crash during a send or failure to persist the confirmation is **uncertain**, so
+automatic retry is blocked to prevent duplicate messages. Check Telegram and the
+stored confirmed IDs before an operator resolves a stuck `preparing`, `sending`
+or `uncertain` run. Never blindly reset progress or advance a failed window.
+A pending report for a prior day is completed before a newer report is prepared.
+
+## Rollout
+
+Database preparation completed on 28 November 2026: `school_mail_daily_reports`
+was applied to the connected Vitals project as version `20261128031436`. RLS,
+service-role access, blocked client access and both indexes were verified.
+Mailbox addresses are configured in Vercel Production; app passwords and the
+actual sender list remain required. Delivery remains disabled.
+
+1. Review the PR.
+2. The connected database migration is already applied. For other environments,
+   apply it once and regenerate finance database types
+   against that schema before rollout. The repository's bootstrap type entry was
+   checked against the isolated test schema.
+3. Add mailbox app passwords, account addresses and real sender filters.
+4. Verify an LLM provider, `CRON_SECRET` and the existing Telegram destination.
+5. Deploy with delivery disabled. Test both inboxes and a report preview; compare
+   originals and verify read flags are preserved.
+6. Enable `SCHOOL_MAIL_REPORT_ENABLED=true` only when automatic Telegram delivery
+   is wanted. Deploy the approved schedule. Test one live delivery and confirm a
+   repeated invocation returns `already_sent` without another message.
+7. Check the next morning's report and the cron log/status. No live emails, LLM
+   calls, schema changes or Telegram sends are part of the mock test suite.
+
+Validation includes mocked two-inbox end-to-end extraction and LLM reporting,
+exact sender filtering, 4am boundaries/catch-up, deduplication, schema/source
+coverage, partial failures, concurrent runs, uncertain delivery and cron auth.
+The SQL migration is tested with isolated Postgres semantics for uniqueness,
+claims, constraints, service-role grants and denied client roles. Production
+migration, live connectivity, live summarization and delivery remain unverified
+until the rollout steps are approved and credentials are configured.

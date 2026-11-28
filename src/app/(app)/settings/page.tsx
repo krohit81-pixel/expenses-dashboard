@@ -32,6 +32,21 @@ export default async function SettingsPage() {
           />
         </div>
 
+        <div className="rounded-[20px] bg-surface p-[18px] shadow-sm">
+          <h2 className="mb-3 font-display text-[15px] font-bold text-ink">
+            School mails
+          </h2>
+          <p className="mb-3 text-sm text-ink-faint">
+            Read Gmail and Yahoo school emails and preview the daily Telegram report.
+          </p>
+          <Link
+            href="/settings/school-email"
+            className="text-sm font-semibold underline"
+          >
+            Open School mails
+          </Link>
+        </div>
+
         {/* v3.2.0 — reminders for calendar events/trips/recurring
             events, first channel Telegram. See
             docs/00-current-state.md's v3.2.0 section for the full

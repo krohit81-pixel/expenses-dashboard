@@ -1,0 +1,169 @@
+import "server-only";
+import { sendSchoolReportPart } from "@/lib/school-mail/telegram-delivery";
+import { serverEnv } from "@/lib/env/server";
+import { OWNER_USER_ID } from "@/lib/owner";
+import { createServiceClient } from "@/lib/supabase/service";
+import {
+  callConfiguredProvider,
+  callConfiguredImageProvider,
+  hasAiProviderConfigured,
+} from "@/lib/ai/providers";
+import { enrichImageText } from "@/lib/school-mail/vision";
+import { schoolMailAccounts } from "@/lib/school-mail/server";
+import { readSchoolMailbox } from "@/lib/school-mail/reader";
+import {
+  buildReport,
+  dailyWindow,
+  type ReportWindow,
+} from "@/lib/school-mail/report";
+import {
+  runReportJob,
+  type ReportRecord,
+  type ReportStore,
+  type ReportStatus,
+} from "@/lib/school-mail/job";
+import { getChannel } from "@/services/NotificationChannelService";
+
+export async function previewSchoolReport(window = dailyWindow()) {
+  if (!hasAiProviderConfigured())
+    throw new Error(
+      "Configure an Atlas LLM provider before generating the report.",
+    );
+  const accounts = schoolMailAccounts();
+  if (accounts.some((a) => !a.email || !a.password))
+    throw new Error(
+      "Configure both Gmail and Yahoo before generating the combined report.",
+    );
+  const results = await Promise.allSettled(
+    accounts.map((a) => readSchoolMailbox(a, "read", undefined, window)),
+  );
+  if (results.some((r) => r.status === "rejected"))
+    throw new Error(
+      "One or more mailboxes could not be read. Check credentials, folders and sender filters; no complete report was generated.",
+    );
+  const batches = results.map((r) =>
+    r.status === "fulfilled" ? r.value : null,
+  );
+  if (batches.some((r) => !r || r.moreCandidates))
+    throw new Error(
+      "There are more emails than the safe batch limit, or email dates are missing. Review the mailbox before generating a complete report.",
+    );
+  return buildReport(
+    await enrichImageText(
+      batches.flatMap((r) => r!.messages),
+      callConfiguredImageProvider,
+    ),
+    window,
+    (prompt) =>
+      callConfiguredProvider(prompt, 5000, AbortSignal.timeout(30000)),
+  );
+}
+export function schoolReportStore(): ReportStore {
+  const db = createServiceClient();
+  const owned = () => db.from("school_mail_reports");
+  const map = (data: unknown) => data as ReportRecord | null;
+  return {
+    async pending() {
+      const { data, error } = await owned()
+        .select("*")
+        .eq("user_id", OWNER_USER_ID)
+        .neq("status", "sent")
+        .order("window_end")
+        .limit(1)
+        .maybeSingle();
+      if (error)
+        throw new Error(
+          "Report storage unavailable; apply the School mails migration.",
+        );
+      return map(data);
+    },
+    async lastSent() {
+      const { data, error } = await owned()
+        .select("window_end")
+        .eq("user_id", OWNER_USER_ID)
+        .eq("status", "sent")
+        .order("window_end", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw new Error("Could not read report history");
+      return data ? new Date(data.window_end).toISOString() : undefined;
+    },
+    async reserve(window: ReportWindow) {
+      const { error } = await owned().insert({
+        user_id: OWNER_USER_ID,
+        window_start: window.start.toISOString(),
+        window_end: window.end.toISOString(),
+        status: "preparing",
+      });
+      if (error?.code === "23505") return false;
+      if (error) throw new Error("Could not reserve report run");
+      return true;
+    },
+    async update(
+      end: string,
+      expected: ReportStatus,
+      patch: Partial<Omit<ReportRecord, "window_start" | "window_end">>,
+      expectedPart?: number,
+    ) {
+      let query = owned()
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq("user_id", OWNER_USER_ID)
+        .eq("window_end", end)
+        .eq("status", expected);
+      if (expectedPart !== undefined)
+        query = query.eq("sent_parts", expectedPart);
+      const { data, error } = await query.select("window_end");
+      if (error) throw new Error("Could not save report progress");
+      return Boolean(data?.length);
+    },
+  };
+}
+export async function runSchoolMailReport() {
+  if (serverEnv.SCHOOL_MAIL_REPORT_ENABLED !== "true")
+    return { status: "disabled" };
+  let lastSentAt = 0;
+  return runReportJob({
+    store: schoolReportStore(),
+    prepare: previewSchoolReport,
+    async getTarget() {
+      const channel = await getChannel("telegram");
+      if (
+        !serverEnv.TELEGRAM_BOT_TOKEN ||
+        !channel?.isEnabled ||
+        !channel.isVerified ||
+        !channel.target
+      )
+        throw new Error(
+          "Verify the existing Telegram destination in Settings first.",
+        );
+      return channel.target;
+    },
+    async send(target, title, body) {
+      if (lastSentAt)
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.max(0, 1100 - (Date.now() - lastSentAt))),
+        );
+      // Reuse the existing reminder bot and configured destination. Plain text
+      // avoids Markdown expansion and never enables email-authored markup.
+      const id = await sendSchoolReportPart(
+        serverEnv.TELEGRAM_BOT_TOKEN!,
+        target,
+        title,
+        body,
+      );
+      lastSentAt = Date.now();
+      return id;
+    },
+  });
+}
+
+export async function recentSchoolReports() {
+  const { data, error } = await createServiceClient()
+    .from("school_mail_reports")
+    .select("window_end,status,report,error,sent_parts")
+    .eq("user_id", OWNER_USER_ID)
+    .order("window_end", { ascending: false })
+    .limit(5);
+  if (error) return null;
+  return data;
+}

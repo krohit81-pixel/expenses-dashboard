@@ -1754,6 +1754,26 @@ export type Database = {
       };
       // lead_time_unit hand-added (v3.2.2) — see
       // 20260822102845_add_hourly_reminders.sql.
+      school_mail_reports: {
+        Row: {
+          user_id: string; window_start: string; window_end: string;
+          status: string; report: string | null; target: string | null;
+          chunks: string[]; sent_parts: number; delivery_ids: string[];
+          error: string | null; created_at: string; updated_at: string;
+        };
+        Insert: {
+          user_id: string; window_start: string; window_end: string; status: string;
+          report?: string | null; target?: string | null; chunks?: string[];
+          sent_parts?: number; delivery_ids?: string[]; error?: string | null;
+          created_at?: string; updated_at?: string;
+        };
+        Update: {
+          status?: string; report?: string | null; target?: string | null;
+          chunks?: string[]; sent_parts?: number; delivery_ids?: string[];
+          error?: string | null; updated_at?: string;
+        };
+        Relationships: [];
+      };
       notification_log: {
         Row: {
           id: string;

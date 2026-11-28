@@ -1,0 +1,81 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+const env = vi.hoisted(() => ({
+  ANTHROPIC_API_KEY: undefined as string | undefined,
+  GEMINI_API_KEY: "test-gemini",
+  GEMINI_MODEL: "configured-model",
+}));
+vi.mock("@/lib/env/server", () => ({ serverEnv: env }));
+import { callConfiguredImageProvider } from "./providers";
+const image = { mediaType: "image/png" as const, data: "synthetic-base64" };
+afterEach(() => {
+  vi.unstubAllGlobals();
+  env.ANTHROPIC_API_KEY = undefined;
+});
+describe("configured image provider", () => {
+  it("sends inline image bytes to the existing Gemini provider", async () => {
+    const mock = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: { parts: [{ text: '{"status":"readable"}' }] },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal("fetch", mock);
+    expect(await callConfiguredImageProvider("Read table", image)).toBe(
+      '{"status":"readable"}',
+    );
+    const body = JSON.parse(mock.mock.calls[0][1].body);
+    expect(body.contents[0].parts).toContainEqual({
+      inlineData: { mimeType: "image/png", data: "synthetic-base64" },
+    });
+  });
+  it("sends image blocks to Anthropic when it is the configured provider", async () => {
+    env.ANTHROPIC_API_KEY = "test-anthropic";
+    const mock = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({
+          stop_reason: "end_turn",
+          content: [{ type: "text", text: "result" }],
+        }),
+      );
+    vi.stubGlobal("fetch", mock);
+    expect(await callConfiguredImageProvider("Read table", image)).toBe(
+      "result",
+    );
+    expect(
+      JSON.parse(mock.mock.calls[0][1].body).messages[0].content[0],
+    ).toEqual({
+      type: "image",
+      source: {
+        type: "base64",
+        media_type: "image/png",
+        data: "synthetic-base64",
+      },
+    });
+  });
+  it("does not treat token-truncated image output as a successful extraction", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({
+            candidates: [
+              {
+                finishReason: "MAX_TOKENS",
+                content: { parts: [{ text: "incomplete" }] },
+              },
+            ],
+          }),
+        ),
+    );
+    expect(await callConfiguredImageProvider("Read table", image)).toBeNull();
+  });
+});
