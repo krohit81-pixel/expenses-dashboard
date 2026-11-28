@@ -104,6 +104,7 @@ export async function callGemini(
   signal?: AbortSignal,
   images?: EmailImage[],
   jsonSchema?: Record<string, unknown>,
+  thinkingBudget?: number,
 ): Promise<string | null> {
   const model = serverEnv.GEMINI_MODEL ?? DEFAULT_GEMINI_MODEL;
 
@@ -126,6 +127,9 @@ export async function callGemini(
         ],
         generationConfig: {
           maxOutputTokens: maxTokens,
+          ...(thinkingBudget !== undefined && model === "gemini-2.5-flash"
+            ? { thinkingConfig: { thinkingBudget } }
+            : {}),
           ...(jsonSchema
             ? {
                 responseMimeType: "application/json",
@@ -184,6 +188,7 @@ export async function callConfiguredProvider(
   maxTokens = 300,
   signal?: AbortSignal,
   jsonSchema?: Record<string, unknown>,
+  thinkingBudget?: number,
 ): Promise<string | null> {
   const anthropicKey = serverEnv.ANTHROPIC_API_KEY;
   const geminiKey = serverEnv.GEMINI_API_KEY;
@@ -200,6 +205,7 @@ export async function callConfiguredProvider(
     signal,
     undefined,
     jsonSchema,
+    thinkingBudget,
   );
 }
 

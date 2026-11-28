@@ -84,9 +84,10 @@ async function generateSchoolPreview(
   let report = await buildReport(messages, window, (prompt, signal) =>
     callConfiguredProvider(
       prompt,
-      5000,
+      8192,
       signal ?? AbortSignal.timeout(30000),
       SCHOOL_REPORT_JSON_SCHEMA,
+      1024,
     ),
   ).catch((error: unknown) => {
     const kind = error instanceof Error ? error.name : "unknown";

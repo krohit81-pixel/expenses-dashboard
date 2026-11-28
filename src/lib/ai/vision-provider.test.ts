@@ -6,13 +6,58 @@ const env = vi.hoisted(() => ({
   GEMINI_MODEL: "configured-model",
 }));
 vi.mock("@/lib/env/server", () => ({ serverEnv: env }));
-import { callConfiguredImageProvider } from "./providers";
+import {
+  callConfiguredImageProvider,
+  callConfiguredProvider,
+} from "./providers";
 const image = { mediaType: "image/png" as const, data: "synthetic-base64" };
 afterEach(() => {
   vi.unstubAllGlobals();
   env.ANTHROPIC_API_KEY = undefined;
+  env.GEMINI_MODEL = "configured-model";
 });
 describe("configured image provider", () => {
+  it("bounds school-summary thinking only for the supported Gemini model", async () => {
+    const mock = vi
+      .fn()
+      .mockImplementation(async () =>
+        Response.json({
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: { parts: [{ text: '{"items":[]}' }] },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal("fetch", mock);
+    env.GEMINI_MODEL = "gemini-2.5-flash";
+    await callConfiguredProvider(
+      "report",
+      8192,
+      undefined,
+      { type: "object" },
+      1024,
+    );
+    expect(
+      JSON.parse(mock.mock.calls[0][1].body).generationConfig.thinkingConfig,
+    ).toEqual({ thinkingBudget: 1024 });
+    await callConfiguredImageProvider("Read table", image);
+    expect(
+      JSON.parse(mock.mock.calls[1][1].body).generationConfig.thinkingConfig,
+    ).toBeUndefined();
+    env.GEMINI_MODEL = "configured-model";
+    await callConfiguredProvider(
+      "report",
+      8192,
+      undefined,
+      { type: "object" },
+      1024,
+    );
+    expect(
+      JSON.parse(mock.mock.calls[2][1].body).generationConfig.thinkingConfig,
+    ).toBeUndefined();
+  });
   it("sends inline image bytes to the existing Gemini provider", async () => {
     const mock = vi.fn().mockResolvedValue(
       Response.json({

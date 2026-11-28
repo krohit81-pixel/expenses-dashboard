@@ -336,3 +336,21 @@ school instructions and 8B classwide notices remain eligible. Unfiltered roster
 facts are never appended to reports. Literal evidence validation cannot guarantee
 OCR accuracy; original-image review remains available. No calendar writes occur.
 No new environment variables, database migration or services are required.
+
+
+### v4.4.9 — parent-detail coverage and report reliability
+
+Report and browser-preview quote limits are shared across source images, with
+parent actions/materials and conditions prioritised. Later-image ID/refund details
+can no longer be displaced solely by earlier-image headings. Existing quote caps
+and roster privacy filters remain.
+
+Ordinary notices omit unused student-evidence metadata; only roster/PTM items need
+strict identity evidence. All summaries still require valid IDs, categories,
+lengths and complete source coverage. A validation retry splits complex notices
+into short bullets instead of forcing one abbreviated paragraph.
+
+School reports use an 8192-token output budget and a 1024-token thinking budget on
+Gemini 2.5 Flash. Other configured Gemini models receive no unsupported thinking
+setting; image OCR and other callers retain their existing model settings. No
+credentials, environment variables, database migration or schedule changes.
