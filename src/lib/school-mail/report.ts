@@ -8,6 +8,32 @@ export const categories = [
   "General notifications",
   "Upcoming events",
 ] as const;
+export const SCHOOL_REPORT_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    items: {
+      type: "array",
+      minItems: 1,
+      maxItems: 30,
+      items: {
+        type: "object",
+        properties: {
+          emailId: { type: "integer", minimum: 1 },
+          category: { type: "string", enum: [...categories] },
+          summary: {
+            type: "string",
+            description:
+              "One concise bullet, at most 160 characters. No nested lists.",
+          },
+        },
+        required: ["emailId", "category", "summary"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["items"],
+  additionalProperties: false,
+};
 const itemSchema = z.object({
   emailId: z.number().int().positive(),
   category: z.enum(categories),
@@ -121,10 +147,22 @@ export async function buildReport(
   for (let i = 0; i < batches.length; i += 3) {
     const result = await Promise.all(
       batches.slice(i, i + 3).map(async (batch) => {
-        const raw = await generate(reportPrompt(batch, window));
+        const prompt = reportPrompt(batch, window);
+        const raw = await generate(prompt);
         if (!raw)
           throw new Error("An LLM provider is required for the daily summary.");
-        return parseReportItems(raw, batch);
+        try {
+          return parseReportItems(raw, batch);
+        } catch {
+          // Retry once without truncating an overlong summary or silently
+          // dropping invalid entries. Full schema/source validation still applies.
+          const retry = await generate(
+            prompt +
+              "\nVALIDATION RETRY: Return only {items:[{emailId,category,summary}]}. Use one item per input email, a permitted category and a SINGLE short summary under 160 characters. No nested bullets. Cover every input ID; do not add IDs.",
+          );
+          if (!retry) throw new Error("No valid report response");
+          return parseReportItems(retry, batch);
+        }
       }),
     );
     items.push(...result.flat());

@@ -128,4 +128,34 @@ describe("School mails reporting", () => {
       chunks.every((c) => c.length <= 1600 && !/[\ud800-\udbff]$/.test(c)),
     ).toBe(true);
   });
+  it("retries invalid model output once without silently truncating or dropping content", async () => {
+    const generate = vi
+      .fn()
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          items: [
+            {
+              emailId: 1,
+              category: "School updates",
+              summary: "x".repeat(500),
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          items: [
+            {
+              emailId: 1,
+              category: "School updates",
+              summary: "Check the sports-day email.",
+            },
+          ],
+        }),
+      );
+    const report = await buildReport([mail], window, generate);
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(report).toContain("Check the sports-day email.");
+    expect(generate.mock.calls[1][0]).toContain("VALIDATION RETRY");
+  });
 });
