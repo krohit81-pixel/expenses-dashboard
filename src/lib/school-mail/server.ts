@@ -37,9 +37,11 @@ export function schoolMailSettings() {
   };
 }
 export async function checkSchoolMail(mode: "test" | "read") {
-  const accounts = schoolMailAccounts().filter((a) => a.email || a.password);
+  const accounts = schoolMailAccounts().filter((a) => a.email && a.password);
   if (!accounts.length)
-    throw new SchoolMailError("Configure Gmail and Yahoo credentials first.");
+    throw new SchoolMailError(
+      "Configure at least one mailbox email and app password first.",
+    );
   const results = await Promise.all(
     accounts.map(async (account) => ({
       provider: account.provider!,
