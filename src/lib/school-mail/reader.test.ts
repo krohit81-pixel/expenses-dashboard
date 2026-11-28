@@ -19,12 +19,10 @@ function fixture() {
         message(1, "other@personal.test"),
         message(2, "notice@school.test"),
       ]),
-    download: vi
-      .fn()
-      .mockImplementation(async () => ({
-        meta: { charset: "utf-8" },
-        content: Readable.from([Buffer.from("Exam tomorrow at 10 am")]),
-      })),
+    download: vi.fn().mockImplementation(async () => ({
+      meta: { charset: "utf-8" },
+      content: Readable.from([Buffer.from("Exam tomorrow at 10 am")]),
+    })),
     usable: true,
     mailbox: { uidValidity: 123n },
     logout: vi.fn().mockResolvedValue(undefined),
@@ -43,6 +41,38 @@ function message(uid: number, address: string): FetchMessageObject {
     bodyStructure: { type: "text/plain", part: "1" },
   };
 }
+describe("multiple mailbox support", () => {
+  it("connects to the official Gmail IMAP host", async () => {
+    const { client, create } = fixture();
+    await readSchoolMailbox({ ...config, provider: "gmail" }, "test", create);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: "imap.gmail.com",
+        port: 993,
+        secure: true,
+      }),
+    );
+    expect(client.download).not.toHaveBeenCalled();
+  });
+  it("filters exact timestamp boundaries independently of broad IMAP date search", async () => {
+    const { client, create } = fixture();
+    const window = {
+      start: new Date("2026-11-27T22:30:00Z"),
+      end: new Date("2026-11-28T22:30:00Z"),
+    };
+    client.fetchAll.mockResolvedValue([
+      { ...message(1, "notice@school.test"), internalDate: window.start },
+      {
+        ...message(2, "notice@school.test"),
+        internalDate: new Date(window.start.valueOf() - 1),
+      },
+      { ...message(3, "notice@school.test"), internalDate: window.end },
+    ]);
+    const result = await readSchoolMailbox(config, "read", create, window);
+    expect(result.messages).toHaveLength(1);
+    expect(result.messages[0].id).toContain(":1");
+  });
+});
 describe("read-only Yahoo mailbox", () => {
   it("tests connection without searching or downloading any messages", async () => {
     const { client, create } = fixture();
@@ -84,7 +114,7 @@ describe("read-only Yahoo mailbox", () => {
     const result = await readSchoolMailbox(config, "read", create);
     expect(result.messages).toEqual([
       expect.objectContaining({
-        id: "123:2",
+        id: "yahoo:parent@yahoo.com:INBOX:123:2",
         body: "Exam tomorrow at 10 am",
         unread: true,
         bodyStatus: "complete",
@@ -158,7 +188,7 @@ describe("read-only Yahoo mailbox", () => {
     expect(client.download).toHaveBeenCalledTimes(20);
     expect(result.messages).toHaveLength(20);
     expect(result.moreCandidates).toBe(true);
-    expect(result.messages[0].id).toBe("123:100");
+    expect(result.messages[0].id).toBe("yahoo:parent@yahoo.com:INBOX:123:100");
   });
   it("sanitizes auth errors and closes failed connections", async () => {
     const { client, create } = fixture();

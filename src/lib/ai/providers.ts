@@ -19,8 +19,10 @@ export async function callAnthropic(
   apiKey: string,
   prompt: string,
   maxTokens = 300,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
+    signal,
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -69,12 +71,14 @@ export async function callGemini(
   apiKey: string,
   prompt: string,
   maxTokens = 300,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   const model = serverEnv.GEMINI_MODEL ?? DEFAULT_GEMINI_MODEL;
 
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
     {
+      signal,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -127,6 +131,7 @@ export function hasAiProviderConfigured(): boolean {
 export async function callConfiguredProvider(
   prompt: string,
   maxTokens = 300,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   const anthropicKey = serverEnv.ANTHROPIC_API_KEY;
   const geminiKey = serverEnv.GEMINI_API_KEY;
@@ -134,7 +139,7 @@ export async function callConfiguredProvider(
     return null;
   }
   if (anthropicKey) {
-    return callAnthropic(anthropicKey, prompt, maxTokens);
+    return callAnthropic(anthropicKey, prompt, maxTokens, signal);
   }
-  return callGemini(geminiKey as string, prompt, maxTokens);
+  return callGemini(geminiKey as string, prompt, maxTokens, signal);
 }

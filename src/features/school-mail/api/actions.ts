@@ -1,5 +1,6 @@
 "use server";
 
+import { previewSchoolReport } from "@/services/SchoolMailReportService";
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE_NAME, verifyAccessToken } from "@/lib/access-gate";
 import { checkSchoolMail } from "@/lib/school-mail/server";
@@ -10,7 +11,8 @@ import {
 
 export interface SchoolMailActionState {
   result?: SchoolMailResult;
-  mode?: "test" | "read";
+  report?: string;
+  mode?: "test" | "read" | "report";
   error?: string;
 }
 export async function schoolMailAction(
@@ -21,9 +23,10 @@ export async function schoolMailAction(
   if (!verifyAccessToken(jar.get(ACCESS_COOKIE_NAME)?.value))
     return { error: "Sign in to Atlas before accessing school email." };
   const mode = form.get("mode");
-  if (mode !== "test" && mode !== "read")
+  if (mode !== "test" && mode !== "read" && mode !== "report")
     return { error: "Choose a mailbox action." };
   try {
+    if (mode === "report") return { report: await previewSchoolReport(), mode };
     return { result: await checkSchoolMail(mode), mode };
   } catch (error) {
     return {

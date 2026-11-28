@@ -34,16 +34,16 @@ export default async function SettingsPage() {
 
         <div className="rounded-[20px] bg-surface p-[18px] shadow-sm">
           <h2 className="mb-3 font-display text-[15px] font-bold text-ink">
-            School email
+            School mails
           </h2>
           <p className="mb-3 text-sm text-ink-faint">
-            Connect Yahoo and read school and ManageBac messages.
+            Read Gmail and Yahoo school emails and preview the daily Telegram report.
           </p>
           <Link
             href="/settings/school-email"
             className="text-sm font-semibold underline"
           >
-            Open school email
+            Open School mails
           </Link>
         </div>
 

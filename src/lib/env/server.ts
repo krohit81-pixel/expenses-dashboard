@@ -175,6 +175,10 @@ const serverEnvSchema = z.object({
   AHAANA_SCHOOL_EMAIL_PASSWORD: optionalEnvString(),
   // Opt-in Yahoo school reader. Credentials stay server-only; sender filters
   // are required before reading, but not for a connection test.
+  GMAIL_EMAIL: optionalEnvString(),
+  GMAIL_APP_PASSWORD: optionalEnvString(),
+  GMAIL_SCHOOL_FOLDER: optionalEnvString(),
+  SCHOOL_MAIL_REPORT_ENABLED: optionalEnvString(),
   YAHOO_EMAIL: optionalEnvString(),
   YAHOO_APP_PASSWORD: optionalEnvString(),
   SCHOOL_EMAIL_SENDERS: optionalEnvString(),
@@ -215,6 +219,10 @@ function parseServerEnv() {
     VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
     VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
     VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+    GMAIL_EMAIL: process.env.GMAIL_EMAIL,
+    GMAIL_APP_PASSWORD: process.env.GMAIL_APP_PASSWORD,
+    GMAIL_SCHOOL_FOLDER: process.env.GMAIL_SCHOOL_FOLDER,
+    SCHOOL_MAIL_REPORT_ENABLED: process.env.SCHOOL_MAIL_REPORT_ENABLED,
     YAHOO_EMAIL: process.env.YAHOO_EMAIL,
     YAHOO_APP_PASSWORD: process.env.YAHOO_APP_PASSWORD,
     SCHOOL_EMAIL_SENDERS: process.env.SCHOOL_EMAIL_SENDERS,

@@ -5,7 +5,7 @@ describe("school email filters", () => {
   it("normalizes and deduplicates configured senders", () => {
     expect(
       parseSenders(
-        " Notices@School.test, @managebac.test, notices@school.test ",
+        " Notices@School.test; @managebac.test; notices@school.test ",
       ),
     ).toEqual(["notices@school.test", "@managebac.test"]);
     expect(parseSenders(undefined)).toEqual([]);

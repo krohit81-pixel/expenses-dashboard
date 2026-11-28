@@ -1,23 +1,54 @@
 import "server-only";
 import { serverEnv } from "@/lib/env/server";
-import { readSchoolMailbox } from "./reader";
+import {
+  SchoolMailError,
+  readSchoolMailbox,
+  type SchoolMailConfig,
+} from "./reader";
 
-export function schoolMailSettings() {
-  return {
-    email: serverEnv.YAHOO_EMAIL ?? null,
-    configured: Boolean(serverEnv.YAHOO_EMAIL && serverEnv.YAHOO_APP_PASSWORD),
-    sendersConfigured: Boolean(serverEnv.SCHOOL_EMAIL_SENDERS),
-    folder: serverEnv.YAHOO_SCHOOL_FOLDER || "INBOX",
-  };
-}
-export function checkSchoolMail(mode: "test" | "read") {
-  return readSchoolMailbox(
+export function schoolMailAccounts(): SchoolMailConfig[] {
+  return [
     {
+      provider: "gmail",
+      email: serverEnv.GMAIL_EMAIL,
+      password: serverEnv.GMAIL_APP_PASSWORD,
+      folder: serverEnv.GMAIL_SCHOOL_FOLDER,
+      senders: serverEnv.SCHOOL_EMAIL_SENDERS,
+    },
+    {
+      provider: "yahoo",
       email: serverEnv.YAHOO_EMAIL,
       password: serverEnv.YAHOO_APP_PASSWORD,
-      senders: serverEnv.SCHOOL_EMAIL_SENDERS,
       folder: serverEnv.YAHOO_SCHOOL_FOLDER,
+      senders: serverEnv.SCHOOL_EMAIL_SENDERS,
     },
-    mode,
+  ];
+}
+export function schoolMailSettings() {
+  return {
+    accounts: schoolMailAccounts().map((account) => ({
+      provider: account.provider!,
+      email: account.email ?? null,
+      configured: Boolean(account.email && account.password),
+      folder: account.folder || "INBOX",
+    })),
+    sendersConfigured: Boolean(serverEnv.SCHOOL_EMAIL_SENDERS),
+    reportEnabled: serverEnv.SCHOOL_MAIL_REPORT_ENABLED === "true",
+  };
+}
+export async function checkSchoolMail(mode: "test" | "read") {
+  const accounts = schoolMailAccounts().filter((a) => a.email || a.password);
+  if (!accounts.length)
+    throw new SchoolMailError("Configure Gmail and Yahoo credentials first.");
+  const results = await Promise.all(
+    accounts.map(async (account) => ({
+      provider: account.provider!,
+      result: await readSchoolMailbox(account, mode),
+    })),
   );
+  return {
+    checkedAt: new Date().toISOString(),
+    messages: results.flatMap((r) => r.result.messages),
+    moreCandidates: results.some((r) => r.result.moreCandidates),
+  };
 }

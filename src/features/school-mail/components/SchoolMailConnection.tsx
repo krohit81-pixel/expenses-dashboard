@@ -9,9 +9,11 @@ import { Button } from "@/components/ui/button";
 export function SchoolMailConnection({
   configured,
   sendersConfigured,
+  reportConfigured,
 }: {
   configured: boolean;
   sendersConfigured: boolean;
+  reportConfigured: boolean;
 }) {
   const [state, action, pending] = useActionState(
     schoolMailAction,
@@ -37,15 +39,24 @@ export function SchoolMailConnection({
         >
           Read school emails
         </Button>
+        <Button
+          name="mode"
+          value="report"
+          type="submit"
+          variant="outline"
+          disabled={!reportConfigured || !sendersConfigured || pending}
+        >
+          Preview daily report
+        </Button>
       </form>
       <div aria-live="polite" role="status">
-        {pending && <p>Checking Yahoo…</p>}
+        {pending && <p>Checking School mails…</p>}
         {state.error && <p className="text-negative">{state.error}</p>}
         {state.result && !pending && (
           <div className="space-y-2">
             <p className="font-semibold text-positive">
               {state.mode === "test"
-                ? "Connection verified. The mailbox opens in read-only mode."
+                ? "Configured inboxes verified in read-only mode."
                 : `Read ${state.result.messages.length} school emails.`}
             </p>
             <p className="text-sm text-ink-faint">
@@ -70,6 +81,22 @@ export function SchoolMailConnection({
           </div>
         )}
       </div>
+      {!pending && state.report && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Daily report preview</h2>
+          <p className="text-sm">
+            Copy this report to Telegram. Preview does not send or advance the
+            daily delivery window.
+          </p>
+          <textarea
+            aria-label="School mails report"
+            readOnly
+            value={state.report}
+            rows={20}
+            className="w-full rounded-xl border border-line bg-surface p-3 text-sm"
+          />
+        </section>
+      )}
       {!pending &&
         state.result?.messages.map((mail) => (
           <article
@@ -78,7 +105,8 @@ export function SchoolMailConnection({
           >
             <h2 className="break-words font-semibold">{mail.subject}</h2>
             <p className="break-words text-sm">
-              {mail.sender} &lt;{mail.address}&gt;
+              {mail.mailbox === "gmail" ? "Gmail" : "Yahoo"} · {mail.sender}{" "}
+              &lt;{mail.address}&gt;
             </p>
             <p className="text-xs text-ink-faint">
               {mail.receivedAt
@@ -99,8 +127,8 @@ export function SchoolMailConnection({
             {mail.bodyStatus !== "complete" && (
               <p className="text-sm text-ink-faint">
                 {mail.bodyStatus === "truncated"
-                  ? "Message text is truncated at 32 KB. Open Yahoo Mail for the complete email."
-                  : "The body could not be read. Open Yahoo Mail to view it."}
+                  ? "Message text is truncated at 32 KB. Open the original email for the complete email."
+                  : "The body could not be read. Open the original email to view it."}
               </p>
             )}
           </article>

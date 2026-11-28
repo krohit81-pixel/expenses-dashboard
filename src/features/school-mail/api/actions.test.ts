@@ -4,6 +4,9 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   cookies: vi.fn(),
 }));
+vi.mock("@/services/SchoolMailReportService", () => ({
+  previewSchoolReport: vi.fn(),
+}));
 vi.mock("next/headers", () => ({ cookies: mocks.cookies }));
 vi.mock("@/lib/access-gate", () => ({
   ACCESS_COOKIE_NAME: "app_access",

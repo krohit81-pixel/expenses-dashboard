@@ -4,7 +4,7 @@ export function parseSenders(value: string | undefined): string[] {
   const senders = [
     ...new Set(
       (value ?? "")
-        .split(",")
+        .split(/[;,]/)
         .map((s) => s.trim().toLowerCase())
         .filter(Boolean),
     ),
@@ -19,7 +19,7 @@ export function parseSenders(value: string | undefined): string[] {
     )
   ) {
     throw new Error(
-      "Use up to 20 comma-separated sender email addresses or @domains.",
+      "Use up to 20 semicolon-separated sender email addresses or @domains.",
     );
   }
   return senders;

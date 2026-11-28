@@ -2,6 +2,7 @@ import { ImapFlow } from "imapflow";
 import { bodyText, matchesSender, parseSenders, selectBody } from "./content";
 
 export interface SchoolMailConfig {
+  provider?: "yahoo" | "gmail";
   email?: string;
   password?: string;
   senders?: string;
@@ -9,6 +10,8 @@ export interface SchoolMailConfig {
 }
 export interface SchoolEmail {
   id: string;
+  mailbox?: "yahoo" | "gmail";
+  messageId?: string;
   sender: string;
   address: string;
   subject: string;
@@ -30,19 +33,21 @@ export async function readSchoolMailbox(
   mode: "test" | "read",
   createClient = (options: ConstructorParameters<typeof ImapFlow>[0]) =>
     new ImapFlow(options),
+  window?: { start: Date; end: Date },
 ): Promise<SchoolMailResult> {
+  const label = config.provider === "gmail" ? "Gmail" : "Yahoo";
   if (!config.email || !config.password)
     throw new SchoolMailError(
-      "Configure YAHOO_EMAIL and YAHOO_APP_PASSWORD first.",
+      `Configure ${label} email and app password first.`,
     );
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.email))
-    throw new SchoolMailError("Check the configured Yahoo email address.");
+    throw new SchoolMailError(`Check the configured ${label} email address.`);
   let senders: string[];
   try {
     senders = parseSenders(config.senders);
   } catch {
     throw new SchoolMailError(
-      "Check SCHOOL_EMAIL_SENDERS: use comma-separated addresses or @domains (up to 20).",
+      "Check SCHOOL_EMAIL_SENDERS: use semicolon-separated addresses or @domains (up to 20).",
     );
   }
   if (mode === "read" && !senders.length)
@@ -50,7 +55,8 @@ export async function readSchoolMailbox(
       "Set SCHOOL_EMAIL_SENDERS to the school and ManageBac sender addresses or @domains before reading emails.",
     );
   const client = createClient({
-    host: "imap.mail.yahoo.com",
+    host:
+      config.provider === "gmail" ? "imap.gmail.com" : "imap.mail.yahoo.com",
     port: 993,
     secure: true,
     auth: {
@@ -79,15 +85,25 @@ export async function readSchoolMailbox(
         moreCandidates: false,
       };
       if (mode === "test") return result;
-      const since = new Date(Date.now() - 30 * 86400000);
+      const since = window
+        ? new Date(window.start.valueOf() - 86400000)
+        : new Date(Date.now() - 30 * 86400000);
       const clauses = senders.map((from) => ({ from }));
       const found = await client.search(
-        { since, ...(clauses.length === 1 ? clauses[0] : { or: clauses }) },
+        {
+          since,
+          ...(window
+            ? { before: new Date(window.end.valueOf() + 86400000) }
+            : {}),
+          ...(clauses.length === 1 ? clauses[0] : { or: clauses }),
+        },
         { uid: true },
       );
       const uids = found || [];
       if (!uids.length) return result;
-      const newest = [...uids].sort((a, b) => b - a).slice(0, 100);
+      const newest = [...uids]
+        .sort((a, b) => b - a)
+        .slice(0, window ? 500 : 100);
       result.moreCandidates = uids.length > newest.length;
       // Finish FETCH before issuing downloads: commands inside an active
       // fetch iterator can deadlock the IMAP connection.
@@ -101,15 +117,24 @@ export async function readSchoolMailbox(
         },
         { uid: true },
       );
+      const dated = (m: (typeof metadata)[number]) => {
+        const value = m.internalDate ?? m.envelope?.date;
+        return value ? new Date(value).valueOf() : NaN;
+      };
+      if (window && metadata.some((m) => !Number.isFinite(dated(m))))
+        result.moreCandidates = true;
       const eligible = metadata
         .filter(
           (m) =>
             m.envelope?.from?.length === 1 &&
-            matchesSender(m.envelope.from[0].address ?? "", senders),
+            matchesSender(m.envelope.from[0].address ?? "", senders) &&
+            (!window ||
+              (dated(m) >= window.start.valueOf() &&
+                dated(m) < window.end.valueOf())),
         )
         .sort((a, b) => b.uid - a.uid);
-      result.moreCandidates ||= eligible.length > 20;
-      for (const message of eligible.slice(0, 20)) {
+      result.moreCandidates ||= eligible.length > (window ? 50 : 20);
+      for (const message of eligible.slice(0, window ? 50 : 20)) {
         const from = message.envelope!.from![0];
         let body = "";
         let bodyStatus: SchoolEmail["bodyStatus"] = "unavailable";
@@ -139,7 +164,9 @@ export async function readSchoolMailbox(
         const date = message.internalDate ?? message.envelope?.date;
         const received = date ? new Date(date) : null;
         result.messages.push({
-          id: `${typeof client.mailbox === "object" ? client.mailbox.uidValidity : "unknown"}:${message.uid}`,
+          mailbox: config.provider ?? "yahoo",
+          messageId: message.envelope?.messageId,
+          id: `${config.provider ?? "yahoo"}:${config.email.toLowerCase()}:${config.folder || "INBOX"}:${typeof client.mailbox === "object" ? client.mailbox.uidValidity : "unknown"}:${message.uid}`,
           sender: from.name || from.address || "Unknown sender",
           address: from.address!,
           subject: message.envelope?.subject || "(No subject)",
@@ -159,11 +186,11 @@ export async function readSchoolMailbox(
   } catch (error) {
     if ((error as { authenticationFailed?: boolean })?.authenticationFailed) {
       throw new SchoolMailError(
-        "Yahoo rejected the login. Check the email address and Yahoo app password, not your normal account password.",
+        `${label} rejected the login. Check the email address and app password, not your normal account password.`,
       );
     }
     throw new SchoolMailError(
-      "Could not read the Yahoo mailbox. Check the folder, connection and app password, then retry.",
+      `Could not read the ${label} mailbox. Check the folder, connection and app password, then retry.`,
     );
   } finally {
     clearTimeout(deadline);
