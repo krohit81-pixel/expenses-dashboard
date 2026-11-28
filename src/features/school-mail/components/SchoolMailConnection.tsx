@@ -57,6 +57,35 @@ export function SchoolMailConnection({
         >
           Read latest email
         </Button>
+        <div className="flex w-full flex-wrap items-center gap-3 border-t border-line pt-3">
+          <label htmlFor="school-report-date" className="text-sm">
+            Preview date (India time)
+          </label>
+          <input
+            id="school-report-date"
+            name="reportDate"
+            type="date"
+            defaultValue={new Date(Date.now() - 86400000).toLocaleDateString(
+              "en-CA",
+              { timeZone: "Asia/Kolkata" },
+            )}
+            className="rounded border border-line bg-surface p-2"
+          />
+          <Button
+            name="mode"
+            value="date-preview"
+            type="submit"
+            variant="outline"
+            disabled={!configured || !sendersConfigured || pending}
+          >
+            Preview selected date
+          </Button>
+          <p className="w-full text-xs text-ink-faint">
+            Uses connected inboxes only. Filters received dates before image
+            reading. Sends nothing and does not change the daily reporting
+            cutoff.
+          </p>
+        </div>
       </form>
       <div aria-live="polite" role="status">
         {pending && <p>Checking School mails…</p>}

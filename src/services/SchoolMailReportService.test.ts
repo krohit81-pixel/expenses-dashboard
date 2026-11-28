@@ -25,6 +25,7 @@ vi.mock("@/services/NotificationChannelService", () => ({
 }));
 import {
   previewSchoolReport,
+  previewSchoolReportDate,
   runSchoolMailReport,
 } from "./SchoolMailReportService";
 describe("combined School mails workflow", () => {
@@ -89,6 +90,25 @@ describe("combined School mails workflow", () => {
   it("keeps scheduled delivery disabled until explicitly configured", async () => {
     expect(await runSchoolMailReport()).toEqual({ status: "disabled" });
     expect(mocks.read).not.toHaveBeenCalled();
+    expect(mocks.db).not.toHaveBeenCalled();
+  });
+  it("filters the selected date in India before reading images and uses only connected inboxes", async () => {
+    mocks.accounts.mockReturnValue([
+      { provider: "gmail", email: "a@gmail.com" },
+      { provider: "yahoo", email: "a@yahoo.com", password: "app" },
+    ]);
+    mocks.read.mockResolvedValue({ messages: [], moreCandidates: false });
+    const result = await previewSchoolReportDate("2026-11-27");
+    expect(mocks.read).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ provider: "yahoo" }),
+      "read",
+      undefined,
+      {
+        start: new Date("2026-11-26T18:30Z"),
+        end: new Date("2026-11-27T18:30Z"),
+      },
+    );
+    expect(result.report).toContain("from Yahoo (date preview)");
     expect(mocks.db).not.toHaveBeenCalled();
   });
 });

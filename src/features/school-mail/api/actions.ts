@@ -1,6 +1,9 @@
 "use server";
 
-import { previewSchoolReport } from "@/services/SchoolMailReportService";
+import {
+  previewSchoolReport,
+  previewSchoolReportDate,
+} from "@/services/SchoolMailReportService";
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE_NAME, verifyAccessToken } from "@/lib/access-gate";
 import { checkSchoolMail } from "@/lib/school-mail/server";
@@ -12,7 +15,7 @@ import {
 export interface SchoolMailActionState {
   result?: SchoolMailResult;
   report?: string;
-  mode?: "test" | "read" | "report" | "latest";
+  mode?: "test" | "read" | "report" | "latest" | "date-preview";
   error?: string;
 }
 export async function schoolMailAction(
@@ -27,10 +30,15 @@ export async function schoolMailAction(
     mode !== "test" &&
     mode !== "read" &&
     mode !== "report" &&
-    mode !== "latest"
+    mode !== "latest" &&
+    mode !== "date-preview"
   )
     return { error: "Choose a mailbox action." };
   try {
+    if (mode === "date-preview") {
+      const day = String(form.get("reportDate") ?? "");
+      return { ...(await previewSchoolReportDate(day)), mode };
+    }
     if (mode === "report") return { report: await previewSchoolReport(), mode };
     if (mode === "latest")
       return { result: await checkSchoolMail("read", 1), mode };
