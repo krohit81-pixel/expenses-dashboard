@@ -5,6 +5,7 @@ export interface EmailImage {
   data: string;
   width?: number;
   height?: number;
+  mimeBytes?: number;
 }
 export const MAX_IMAGE_BYTES = limits.imageBytes;
 export function htmlBody(
