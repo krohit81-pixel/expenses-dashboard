@@ -46,6 +46,11 @@ export default async function SchoolEmailPage() {
         ))}
       </div>
       <p className="text-sm">
+        Scheduled report inboxes: {settings.reportProviders.join(" + ")}. Uses
+        the existing Atlas bot and verified Telegram group after successful
+        generation.
+      </p>
+      <p className="text-sm">
         Daily schedule: 4:00 am India time. Telegram delivery is{" "}
         {settings.reportEnabled
           ? "enabled in configuration"
@@ -67,7 +72,9 @@ export default async function SchoolEmailPage() {
       </p>
       <SchoolMailConnection
         configured={settings.accounts.some((a) => a.configured)}
-        reportConfigured={settings.accounts.every((a) => a.configured)}
+        reportConfigured={settings.accounts
+          .filter((a) => settings.reportProviders.includes(a.provider))
+          .every((a) => a.configured)}
         sendersConfigured={settings.sendersConfigured}
       />
       {reports === null && (

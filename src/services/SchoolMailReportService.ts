@@ -1,4 +1,5 @@
 import "server-only";
+import { reportProviders } from "@/lib/school-mail/report-providers";
 import { schoolDateWindow } from "@/lib/school-mail/date-window";
 import { sendSchoolReportPart } from "@/lib/school-mail/telegram-delivery";
 import { serverEnv } from "@/lib/env/server";
@@ -48,12 +49,15 @@ async function generateSchoolPreview(
     throw new SchoolMailError(
       "Configure an Atlas LLM provider before generating the report.",
     );
-  const accounts = schoolMailAccounts().filter(
-    (a) => !configuredOnly || (a.email && a.password),
+  const selected = reportProviders(serverEnv.SCHOOL_MAIL_REPORT_PROVIDERS);
+  const accounts = schoolMailAccounts().filter((a) =>
+    configuredOnly
+      ? Boolean(a.email && a.password)
+      : selected.includes(a.provider!),
   );
   if (!accounts.length || accounts.some((a) => !a.email || !a.password))
     throw new SchoolMailError(
-      "Configure both Gmail and Yahoo before generating the combined report.",
+      "Configure credentials for every selected report mailbox before generating the report.",
     );
   const results = await Promise.allSettled(
     accounts.map((a) => readSchoolMailbox(a, "read", undefined, window)),
@@ -97,11 +101,10 @@ async function generateSchoolPreview(
   const names = accounts.map((a) =>
     a.provider === "gmail" ? "Gmail" : "Yahoo",
   );
-  if (configuredOnly)
-    report = report.replace(
-      "across Gmail and Yahoo.",
-      `from ${names.join(" and ")} (date preview).`,
-    );
+  report = report.replace(
+    "across Gmail and Yahoo.",
+    `from ${names.join(" and ")}${configuredOnly ? " (date preview)" : ""}.`,
+  );
   return {
     ...(previewError ? { error: previewError } : {}),
     report,
