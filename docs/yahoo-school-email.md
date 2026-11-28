@@ -87,7 +87,7 @@ the extraction before enabling daily delivery. No provider image URL fetch is us
 
 Image safeguards: maximum 1 MiB and 16 megapixels per PNG/JPEG; at most three
 images per message, 12 image attempts and 8 MiB per mailbox read; at most six
-distinct vision extractions per request, two messages processed concurrently.
+distinct vision extractions per request, two distinct images processed concurrently.
 Repeated copies/logos reuse one extraction within the request. Blocked/excess
 images are flagged, not silently omitted. Base64 image bytes are removed before
 returning results to the browser and are not saved to the report database.

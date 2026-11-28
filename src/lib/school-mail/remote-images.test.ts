@@ -15,7 +15,7 @@ function transport(status = 200, bytes = Buffer.alloc(32), type = "image/png") {
     });
     req.destroy.mockImplementation((error) => {
       queueMicrotask(() => {
-        req.emit("error", error);
+        if (error) req.emit("error", error);
         req.emit("close");
       });
       return req;
@@ -82,5 +82,30 @@ describe("approved remote image transport", () => {
       ]),
     ).rejects.toThrow("Unsupported");
     expect(mocks.request).toHaveBeenCalledTimes(1);
+  });
+  it("settles rejected responses even when socket destruction emits no error", async () => {
+    mocks.request.mockImplementation((_url, _options, onResponse) => {
+      const req = Object.assign(new EventEmitter(), {
+        end: vi.fn(),
+        destroy: vi.fn(),
+      });
+      req.destroy.mockImplementation(() => {
+        queueMicrotask(() => req.emit("close"));
+        return req;
+      });
+      req.end.mockImplementation(() =>
+        queueMicrotask(() =>
+          onResponse(
+            Object.assign(new PassThrough(), { statusCode: 302, headers: {} }),
+          ),
+        ),
+      );
+      return req;
+    });
+    await expect(
+      downloadRemoteImage("https://images.school.test/table.png", [
+        "images.school.test",
+      ]),
+    ).rejects.toThrow("Unsupported image response");
   });
 });
