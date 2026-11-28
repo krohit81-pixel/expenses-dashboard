@@ -19,7 +19,10 @@ vi.mock("@/lib/ai/providers", () => ({
 vi.mock("@/lib/school-mail/server", () => ({
   schoolMailAccounts: mocks.accounts,
 }));
-vi.mock("@/lib/school-mail/reader", () => ({ readSchoolMailbox: mocks.read }));
+vi.mock("@/lib/school-mail/reader", () => ({
+  readSchoolMailbox: mocks.read,
+  SchoolMailError: class extends Error {},
+}));
 vi.mock("@/services/NotificationChannelService", () => ({
   getChannel: vi.fn(),
 }));
