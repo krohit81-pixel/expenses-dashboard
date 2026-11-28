@@ -17,6 +17,7 @@ calendar remain unchanged. This feature creates no calendar events.
 | `YAHOO_SCHOOL_FOLDER` | Optional exact folder name, default `INBOX` |
 | `SCHOOL_EMAIL_SENDERS` | Shared **semicolon-separated** sender addresses or exact `@domains` |
 | `SCHOOL_MAIL_IMAGE_HOSTS` | Optional semicolon-separated exact HTTPS image hosts; unknown hosts are blocked |
+| `SCHOOL_MAIL_REPORT_PROVIDERS` | Explicit scheduled sources: `yahoo`, `gmail`, or `gmail;yahoo` (default) |
 | `SCHOOL_MAIL_REPORT_ENABLED` | Exactly `true` to enable daily delivery; otherwise disabled |
 
 Use the household's specified Gmail and Yahoo accounts as the two email values.
@@ -112,6 +113,12 @@ review. Filtering uses receipt timestamps, not sender-authored dates; read statu
 is irrelevant. Duplicate copies with identical sender, subject and visible body
 are combined across inboxes, with both sources retained. Updated content remains
 separate.
+
+Scheduled sources must be explicitly selected with `SCHOOL_MAIL_REPORT_PROVIDERS`.
+A Yahoo-only initial rollout uses `yahoo`; Gmail is not queried or claimed as read.
+Each selected inbox must have credentials, and a failure in any selected inbox
+blocks a misleading combined report. Add `gmail` to the selection once its
+connection is verified. The default remains both inboxes for existing setups.
 
 The existing configured Anthropic/Gemini provider receives bounded email text
 and produces validated category/citation JSON. Categories:

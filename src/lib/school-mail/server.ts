@@ -1,4 +1,5 @@
 import "server-only";
+import { reportProviders } from "./report-providers";
 import { enrichImageText } from "./vision";
 import { callConfiguredImageProvider } from "@/lib/ai/providers";
 import { serverEnv } from "@/lib/env/server";
@@ -30,6 +31,7 @@ export function schoolMailAccounts(): SchoolMailConfig[] {
 }
 export function schoolMailSettings() {
   return {
+    reportProviders: reportProviders(serverEnv.SCHOOL_MAIL_REPORT_PROVIDERS),
     accounts: schoolMailAccounts().map((account) => ({
       provider: account.provider!,
       email: account.email ?? null,

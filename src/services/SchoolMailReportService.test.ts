@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const mocks = vi.hoisted(() => ({
-  env: { SCHOOL_MAIL_REPORT_ENABLED: "false" },
+  env: {
+    SCHOOL_MAIL_REPORT_ENABLED: "false",
+    SCHOOL_MAIL_REPORT_PROVIDERS: undefined as string | undefined,
+  },
   accounts: vi.fn(),
   read: vi.fn(),
   generate: vi.fn(),
@@ -35,6 +38,7 @@ describe("combined School mails workflow", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.env.SCHOOL_MAIL_REPORT_ENABLED = "false";
+    mocks.env.SCHOOL_MAIL_REPORT_PROVIDERS = undefined;
     mocks.ai.mockReturnValue(true);
     mocks.accounts.mockReturnValue([
       { provider: "gmail", email: "a@gmail.com", password: "app" },
@@ -88,7 +92,9 @@ describe("combined School mails workflow", () => {
     await expect(previewSchoolReport()).rejects.toThrow("LLM");
     mocks.ai.mockReturnValue(true);
     mocks.accounts.mockReturnValue([{ provider: "gmail" }]);
-    await expect(previewSchoolReport()).rejects.toThrow("both Gmail and Yahoo");
+    await expect(previewSchoolReport()).rejects.toThrow(
+      "every selected report mailbox",
+    );
   });
   it("keeps scheduled delivery disabled until explicitly configured", async () => {
     expect(await runSchoolMailReport()).toEqual({ status: "disabled" });
@@ -140,5 +146,17 @@ describe("combined School mails workflow", () => {
     expect(result.result.messages).toHaveLength(1);
     expect(result.report).toBe("");
     expect(mocks.db).not.toHaveBeenCalled();
+  });
+  it("runs the scheduled Yahoo report without claiming unconfigured Gmail was checked", async () => {
+    mocks.env.SCHOOL_MAIL_REPORT_PROVIDERS = "yahoo";
+    mocks.accounts.mockReturnValue([
+      { provider: "gmail", email: "a@gmail.com" },
+      { provider: "yahoo", email: "a@yahoo.com", password: "app" },
+    ]);
+    mocks.read.mockResolvedValue({ messages: [], moreCandidates: false });
+    const report = await previewSchoolReport();
+    expect(report).toContain("from Yahoo.");
+    expect(report).not.toContain("across Gmail and Yahoo");
+    expect(mocks.read).toHaveBeenCalledTimes(1);
   });
 });
