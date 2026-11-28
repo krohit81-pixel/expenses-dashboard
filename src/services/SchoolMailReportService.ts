@@ -1,4 +1,5 @@
 import "server-only";
+import { schoolDateWindow } from "@/lib/school-mail/date-window";
 import { sendSchoolReportPart } from "@/lib/school-mail/telegram-delivery";
 import { serverEnv } from "@/lib/env/server";
 import { OWNER_USER_ID } from "@/lib/owner";
@@ -25,12 +26,23 @@ import {
 import { getChannel } from "@/services/NotificationChannelService";
 
 export async function previewSchoolReport(window = dailyWindow()) {
+  return (await generateSchoolPreview(window, false)).report;
+}
+export async function previewSchoolReportDate(day: string) {
+  return generateSchoolPreview(schoolDateWindow(day), true);
+}
+async function generateSchoolPreview(
+  window: ReportWindow,
+  configuredOnly: boolean,
+) {
   if (!hasAiProviderConfigured())
     throw new Error(
       "Configure an Atlas LLM provider before generating the report.",
     );
-  const accounts = schoolMailAccounts();
-  if (accounts.some((a) => !a.email || !a.password))
+  const accounts = schoolMailAccounts().filter(
+    (a) => !configuredOnly || (a.email && a.password),
+  );
+  if (!accounts.length || accounts.some((a) => !a.email || !a.password))
     throw new Error(
       "Configure both Gmail and Yahoo before generating the combined report.",
     );
@@ -48,15 +60,29 @@ export async function previewSchoolReport(window = dailyWindow()) {
     throw new Error(
       "There are more emails than the safe batch limit, or email dates are missing. Review the mailbox before generating a complete report.",
     );
-  return buildReport(
-    await enrichImageText(
-      batches.flatMap((r) => r!.messages),
-      callConfiguredImageProvider,
-    ),
-    window,
-    (prompt) =>
-      callConfiguredProvider(prompt, 5000, AbortSignal.timeout(30000)),
+  const messages = await enrichImageText(
+    batches.flatMap((r) => r!.messages),
+    callConfiguredImageProvider,
   );
+  let report = await buildReport(messages, window, (prompt) =>
+    callConfiguredProvider(prompt, 5000, AbortSignal.timeout(30000)),
+  );
+  const names = accounts.map((a) =>
+    a.provider === "gmail" ? "Gmail" : "Yahoo",
+  );
+  if (configuredOnly)
+    report = report.replace(
+      "across Gmail and Yahoo.",
+      `from ${names.join(" and ")} (date preview).`,
+    );
+  return {
+    report,
+    result: {
+      checkedAt: new Date().toISOString(),
+      messages,
+      moreCandidates: false,
+    },
+  };
 }
 export function schoolReportStore(): ReportStore {
   const db = createServiceClient();
