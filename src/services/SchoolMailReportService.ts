@@ -1,4 +1,5 @@
 import "server-only";
+import { schoolReportHistoryStart } from "@/lib/school-mail/history";
 import { reportProviders } from "@/lib/school-mail/report-providers";
 import { schoolDateWindow } from "@/lib/school-mail/date-window";
 import { sendSchoolReportPart } from "@/lib/school-mail/telegram-delivery";
@@ -178,6 +179,7 @@ export function schoolReportStore(): ReportStore {
 export async function runSchoolMailReport() {
   if (serverEnv.SCHOOL_MAIL_REPORT_ENABLED !== "true")
     return { status: "disabled" };
+  await cleanupSchoolReportHistory();
   let lastSentAt = 0;
   return runReportJob({
     store: schoolReportStore(),
@@ -214,13 +216,31 @@ export async function runSchoolMailReport() {
   });
 }
 
-export async function recentSchoolReports() {
+export async function cleanupSchoolReportHistory() {
+  const { error } = await createServiceClient().rpc(
+    "expire_school_mail_reports",
+    {
+      p_user_id: OWNER_USER_ID,
+    },
+  );
+  if (error) throw new Error("School mails history cleanup failed.");
+}
+
+export async function recentSchoolReports(now = new Date()) {
+  // Also clean up on reads, so the eleventh day disappears even before cron.
+  try {
+    await cleanupSchoolReportHistory();
+  } catch {
+    return null;
+  }
   const { data, error } = await createServiceClient()
     .from("school_mail_reports")
     .select("window_end,status,report,error,sent_parts")
     .eq("user_id", OWNER_USER_ID)
+    .gte("window_end", schoolReportHistoryStart(now))
+    .lte("window_end", now.toISOString())
     .order("window_end", { ascending: false })
-    .limit(5);
+    .limit(10);
   if (error) return null;
   return data;
 }

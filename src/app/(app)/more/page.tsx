@@ -3,6 +3,7 @@ import {
   FileText,
   ListTree,
   LogOut,
+  Mail,
   Settings,
   Sparkles,
   Store,
@@ -63,6 +64,13 @@ const ITEMS = [
     description:
       "Her weekly schedule, completion rate, and session notes — read-only, from her own mini app.",
     icon: Sparkles,
+  },
+  {
+    href: "/school-mails",
+    label: "School mails",
+    description:
+      "Daily school email reports shared with Telegram — last 10 days.",
+    icon: Mail,
   },
   {
     href: "/settings",
