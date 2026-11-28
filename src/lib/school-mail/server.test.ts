@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   },
   read: vi.fn(),
 }));
+vi.mock("@/lib/ai/providers", () => ({ callConfiguredImageProvider: vi.fn() }));
 vi.mock("@/lib/env/server", () => ({ serverEnv: mocks.env }));
 vi.mock("./reader", () => ({
   readSchoolMailbox: mocks.read,

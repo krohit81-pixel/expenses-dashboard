@@ -41,6 +41,77 @@ function message(uid: number, address: string): FetchMessageObject {
     bodyStructure: { type: "text/plain", part: "1" },
   };
 }
+describe("image-bearing school emails", () => {
+  it("reads a CID lesson table from the HTML alternative using the same read-only mailbox", async () => {
+    const { client, create } = fixture();
+    client.fetchAll.mockResolvedValue([
+      {
+        ...message(2, "notice@school.test"),
+        bodyStructure: {
+          type: "multipart/related",
+          childNodes: [
+            {
+              type: "multipart/alternative",
+              childNodes: [
+                { type: "text/plain", part: "1.1" },
+                { type: "text/html", part: "1.2" },
+              ],
+            },
+            { type: "image/png", id: "<lesson@school>", part: "2" },
+          ],
+        },
+      },
+    ]);
+    const png = Buffer.alloc(32);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
+    png.write("IHDR", 12);
+    png.writeUInt32BE(640, 16);
+    png.writeUInt32BE(240, 20);
+    client.download.mockImplementation(async (_uid, part) => ({
+      meta: { charset: "utf-8" },
+      content: Readable.from([
+        part === "2"
+          ? png
+          : Buffer.from(
+              '<p>New discussion</p><img src="cid:lesson@school"><a href="https://managebac.test/discussion">Click here</a>',
+            ),
+      ]),
+    }));
+    const result = await readSchoolMailbox(config, "read", create);
+    expect(result.messages[0].images).toHaveLength(1);
+    expect(result.messages[0].imageStatus).toBe("pending");
+    expect(client.download).toHaveBeenCalledWith("2", "2", {
+      uid: true,
+      maxBytes: 1048577,
+    });
+    expect(client.getMailboxLock).toHaveBeenCalledWith("INBOX", {
+      readOnly: true,
+    });
+  });
+  it("explicitly flags blocked external lesson images instead of silently dropping them", async () => {
+    const { client, create } = fixture();
+    client.fetchAll.mockResolvedValue([
+      {
+        ...message(2, "notice@school.test"),
+        bodyStructure: { type: "text/html", part: "1" },
+      },
+    ]);
+    client.download.mockImplementation(async () => ({
+      meta: { charset: "utf-8" },
+      content: Readable.from([
+        Buffer.from(
+          '<p>Lesson experience</p><img src="https://images.school.test/table.png">',
+        ),
+      ]),
+    }));
+    const result = await readSchoolMailbox(config, "read", create);
+    expect(result.messages[0].imageStatus).toBe("partial");
+    expect(result.messages[0].imageNotes?.join(" ")).toContain(
+      "images.school.test",
+    );
+    expect(result.messages[0].images).toHaveLength(0);
+  });
+});
 describe("multiple mailbox support", () => {
   it("connects to the official Gmail IMAP host", async () => {
     const { client, create } = fixture();

@@ -1,3 +1,13 @@
+import {
+  htmlBody,
+  imageParts,
+  imageReferences,
+  normalizeCid,
+  validatedImage,
+  MAX_IMAGE_BYTES,
+  type EmailImage,
+} from "./images";
+import { downloadRemoteImage } from "./remote-images";
 import { ImapFlow } from "imapflow";
 import { bodyText, matchesSender, parseSenders, selectBody } from "./content";
 
@@ -7,6 +17,7 @@ export interface SchoolMailConfig {
   password?: string;
   senders?: string;
   folder?: string;
+  imageHosts?: string;
 }
 export interface SchoolEmail {
   id: string;
@@ -18,6 +29,10 @@ export interface SchoolEmail {
   receivedAt: string | null;
   unread: boolean;
   body: string;
+  images?: EmailImage[];
+  imageText?: string;
+  imageStatus?: "none" | "pending" | "complete" | "partial";
+  imageNotes?: string[];
   bodyStatus: "complete" | "truncated" | "unavailable";
 }
 export interface SchoolMailResult {
@@ -72,6 +87,7 @@ export async function readSchoolMailbox(
   // ImapFlow emits socket errors separately as well as rejecting operations.
   // Never log provider errors: they may contain account/server details.
   client.on("error", () => {});
+  const imageDeadline = Date.now() + 40000;
   const deadline = setTimeout(() => client.close(), 45000);
   try {
     await client.connect();
@@ -134,11 +150,18 @@ export async function readSchoolMailbox(
         )
         .sort((a, b) => b.uid - a.uid);
       result.moreCandidates ||= eligible.length > (window ? 50 : 20);
+      let imageBudget = 8 * MAX_IMAGE_BYTES;
+      let imageAttempts = 0;
+
       for (const message of eligible.slice(0, window ? 50 : 20)) {
         const from = message.envelope!.from![0];
         let body = "";
         let bodyStatus: SchoolEmail["bodyStatus"] = "unavailable";
-        const part = selectBody(message.bodyStructure);
+        const images: EmailImage[] = [];
+        const imageNotes: string[] = [];
+        let html = "";
+        const part =
+          htmlBody(message.bodyStructure) ?? selectBody(message.bodyStructure);
         if (part) {
           try {
             const downloaded = await client.download(
@@ -150,6 +173,10 @@ export async function readSchoolMailbox(
             for await (const chunk of downloaded.content)
               chunks.push(Buffer.from(chunk));
             const bytes = Buffer.concat(chunks);
+            if (part.type.toLowerCase() === "text/html")
+              html = new TextDecoder(downloaded.meta.charset || "utf-8").decode(
+                bytes,
+              );
             body = bodyText(
               bytes,
               downloaded.meta.charset ?? part.parameters?.charset,
@@ -161,6 +188,71 @@ export async function readSchoolMailbox(
             /* Preserve metadata and explicitly flag missing body. */
           }
         }
+        const parts = imageParts(message.bodyStructure);
+        const refs = html
+          ? imageReferences(html)
+          : parts.map((p) =>
+              p.id ? `cid:${normalizeCid(p.id)}` : "unsupported-image-source",
+            );
+        for (const reference of refs.slice(0, 6)) {
+          if (
+            images.length >= 3 ||
+            imageBudget < MAX_IMAGE_BYTES ||
+            imageAttempts >= 12 ||
+            Date.now() > imageDeadline
+          ) {
+            imageNotes.push(
+              "Image limit reached; some visual content was not read.",
+            );
+            break;
+          }
+          imageAttempts++;
+          try {
+            let image: EmailImage | null = null;
+            if (/^cid:/i.test(reference)) {
+              const match = parts.find(
+                (p) => p.id && normalizeCid(p.id) === normalizeCid(reference),
+              );
+              if (
+                !match?.part ||
+                !["image/png", "image/jpeg"].includes(
+                  match.type.toLowerCase(),
+                ) ||
+                (match.size ?? 0) > MAX_IMAGE_BYTES
+              )
+                throw new Error("Unsupported inline image");
+              const downloaded = await client.download(
+                String(message.uid),
+                match.part,
+                { uid: true, maxBytes: MAX_IMAGE_BYTES + 1 },
+              );
+              const chunks: Buffer[] = [];
+              for await (const chunk of downloaded.content)
+                chunks.push(Buffer.from(chunk));
+              image = validatedImage(Buffer.concat(chunks));
+            } else if (/^https:/i.test(reference)) {
+              const hosts = (config.imageHosts ?? "")
+                .split(";")
+                .map((h) => h.trim().toLowerCase())
+                .filter(Boolean);
+              const host = new URL(reference).hostname;
+              if (!hosts.includes(host))
+                imageNotes.push(
+                  `Hosted image from ${host} needs an approved SCHOOL_MAIL_IMAGE_HOSTS entry.`,
+                );
+              image = await downloadRemoteImage(reference, hosts);
+            } else throw new Error("Unsupported image source");
+            if (!image) throw new Error("Invalid image");
+            imageBudget -= Buffer.byteLength(image.data, "base64");
+            images.push(image);
+          } catch {
+            imageNotes.push(
+              "An embedded or hosted image was not loaded. Check the original email; hosted images require an approved SCHOOL_MAIL_IMAGE_HOSTS entry.",
+            );
+          }
+        }
+        if (refs.length > 6)
+          imageNotes.push("Additional image references were not loaded.");
         const date = message.internalDate ?? message.envelope?.date;
         const received = date ? new Date(date) : null;
         result.messages.push({
@@ -177,6 +269,13 @@ export async function readSchoolMailbox(
           unread: !message.flags?.has("\\Seen"),
           body,
           bodyStatus,
+          images,
+          imageStatus: imageNotes.length
+            ? "partial"
+            : images.length
+              ? "pending"
+              : "none",
+          imageNotes,
         });
       }
       return result;

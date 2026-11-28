@@ -1,4 +1,6 @@
 import "server-only";
+import { enrichImageText } from "./vision";
+import { callConfiguredImageProvider } from "@/lib/ai/providers";
 import { serverEnv } from "@/lib/env/server";
 import {
   SchoolMailError,
@@ -14,6 +16,7 @@ export function schoolMailAccounts(): SchoolMailConfig[] {
       password: serverEnv.GMAIL_APP_PASSWORD,
       folder: serverEnv.GMAIL_SCHOOL_FOLDER,
       senders: serverEnv.SCHOOL_EMAIL_SENDERS,
+      imageHosts: serverEnv.SCHOOL_MAIL_IMAGE_HOSTS,
     },
     {
       provider: "yahoo",
@@ -21,6 +24,7 @@ export function schoolMailAccounts(): SchoolMailConfig[] {
       password: serverEnv.YAHOO_APP_PASSWORD,
       folder: serverEnv.YAHOO_SCHOOL_FOLDER,
       senders: serverEnv.SCHOOL_EMAIL_SENDERS,
+      imageHosts: serverEnv.SCHOOL_MAIL_IMAGE_HOSTS,
     },
   ];
 }
@@ -50,7 +54,10 @@ export async function checkSchoolMail(mode: "test" | "read") {
   );
   return {
     checkedAt: new Date().toISOString(),
-    messages: results.flatMap((r) => r.result.messages),
+    messages: await enrichImageText(
+      results.flatMap((r) => r.result.messages),
+      callConfiguredImageProvider,
+    ),
     moreCandidates: results.some((r) => r.result.moreCandidates),
   };
 }

@@ -13,6 +13,7 @@ vi.mock("@/lib/owner", () => ({ OWNER_USER_ID: "owner" }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceClient: mocks.db }));
 vi.mock("@/lib/ai/providers", () => ({
   callConfiguredProvider: mocks.generate,
+  callConfiguredImageProvider: vi.fn(),
   hasAiProviderConfigured: mocks.ai,
 }));
 vi.mock("@/lib/school-mail/server", () => ({

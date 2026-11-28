@@ -1,4 +1,5 @@
 import "server-only";
+import type { EmailImage } from "@/lib/school-mail/images";
 
 import { serverEnv } from "@/lib/env/server";
 
@@ -20,6 +21,7 @@ export async function callAnthropic(
   prompt: string,
   maxTokens = 300,
   signal?: AbortSignal,
+  images?: EmailImage[],
 ): Promise<string | null> {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     signal,
@@ -32,7 +34,24 @@ export async function callAnthropic(
     body: JSON.stringify({
       model: ANTHROPIC_MODEL,
       max_tokens: maxTokens,
-      messages: [{ role: "user", content: prompt }],
+      messages: [
+        {
+          role: "user",
+          content: images?.length
+            ? [
+                ...images.map((image) => ({
+                  type: "image",
+                  source: {
+                    type: "base64",
+                    media_type: image.mediaType,
+                    data: image.data,
+                  },
+                })),
+                { type: "text", text: prompt },
+              ]
+            : prompt,
+        },
+      ],
     }),
   });
 
@@ -62,6 +81,7 @@ export async function callAnthropic(
       `Anthropic response hit maxTokens (${maxTokens}) and was truncated — the caller likely needs a higher limit.`,
     );
   }
+  if (images?.length && data.stop_reason !== "end_turn") return null;
   const text = data.content.find((block) => block.type === "text")?.text;
   return text?.trim() || null;
 }
@@ -72,6 +92,7 @@ export async function callGemini(
   prompt: string,
   maxTokens = 300,
   signal?: AbortSignal,
+  images?: EmailImage[],
 ): Promise<string | null> {
   const model = serverEnv.GEMINI_MODEL ?? DEFAULT_GEMINI_MODEL;
 
@@ -82,7 +103,16 @@ export async function callGemini(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [
+          {
+            parts: [
+              ...(images ?? []).map((image) => ({
+                inlineData: { mimeType: image.mediaType, data: image.data },
+              })),
+              { text: prompt },
+            ],
+          },
+        ],
         generationConfig: { maxOutputTokens: maxTokens },
       }),
     },
@@ -108,6 +138,8 @@ export async function callGemini(
       `Gemini response hit maxTokens (${maxTokens}) and was truncated — the caller likely needs a higher limit.`,
     );
   }
+  if (images?.length && data.candidates?.[0]?.finishReason !== "STOP")
+    return null;
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
   return text?.trim() || null;
 }
@@ -142,4 +174,20 @@ export async function callConfiguredProvider(
     return callAnthropic(anthropicKey, prompt, maxTokens, signal);
   }
   return callGemini(geminiKey as string, prompt, maxTokens, signal);
+}
+
+/** Image text extraction uses the existing configured provider and bounded inline
+ * bytes, never a URL that the provider would fetch on the email's instructions. */
+export async function callConfiguredImageProvider(
+  prompt: string,
+  image: EmailImage,
+): Promise<string | null> {
+  const signal = AbortSignal.timeout(30000);
+  if (serverEnv.ANTHROPIC_API_KEY)
+    return callAnthropic(serverEnv.ANTHROPIC_API_KEY, prompt, 5000, signal, [
+      image,
+    ]);
+  if (serverEnv.GEMINI_API_KEY)
+    return callGemini(serverEnv.GEMINI_API_KEY, prompt, 5000, signal, [image]);
+  return null;
 }

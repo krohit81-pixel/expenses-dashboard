@@ -182,6 +182,7 @@ const serverEnvSchema = z.object({
   YAHOO_EMAIL: optionalEnvString(),
   YAHOO_APP_PASSWORD: optionalEnvString(),
   SCHOOL_EMAIL_SENDERS: optionalEnvString(),
+  SCHOOL_MAIL_IMAGE_HOSTS: optionalEnvString(),
   YAHOO_SCHOOL_FOLDER: optionalEnvString(),
 });
 
@@ -226,6 +227,7 @@ function parseServerEnv() {
     YAHOO_EMAIL: process.env.YAHOO_EMAIL,
     YAHOO_APP_PASSWORD: process.env.YAHOO_APP_PASSWORD,
     SCHOOL_EMAIL_SENDERS: process.env.SCHOOL_EMAIL_SENDERS,
+    SCHOOL_MAIL_IMAGE_HOSTS: process.env.SCHOOL_MAIL_IMAGE_HOSTS,
     YAHOO_SCHOOL_FOLDER: process.env.YAHOO_SCHOOL_FOLDER,
     AHAANA_SCHOOL_EMAIL: process.env.AHAANA_SCHOOL_EMAIL,
     AHAANA_SCHOOL_EMAIL_PASSWORD: process.env.AHAANA_SCHOOL_EMAIL_PASSWORD,

@@ -83,7 +83,9 @@ describe("School mails reporting", () => {
     const report = await buildReport([mail], window, generate);
     expect(report).toContain("Upcoming events\n• Sports day");
     expect(report).toContain("[Gmail #1]");
-    expect(report).toContain("Attachments were not read");
+    expect(report).toContain(
+      "Document attachments and linked discussions were not read",
+    );
   });
   it("warns about unavailable bodies and empty days honestly", async () => {
     const generate = vi.fn().mockResolvedValue(

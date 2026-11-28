@@ -16,6 +16,7 @@ calendar remain unchanged. This feature creates no calendar events.
 | `YAHOO_APP_PASSWORD` | Yahoo-generated app password |
 | `YAHOO_SCHOOL_FOLDER` | Optional exact folder name, default `INBOX` |
 | `SCHOOL_EMAIL_SENDERS` | Shared **semicolon-separated** sender addresses or exact `@domains` |
+| `SCHOOL_MAIL_IMAGE_HOSTS` | Optional semicolon-separated exact HTTPS image hosts; unknown hosts are blocked |
 | `SCHOOL_MAIL_REPORT_ENABLED` | Exactly `true` to enable daily delivery; otherwise disabled |
 
 Use the household's specified Gmail and Yahoo accounts as the two email values.
@@ -54,7 +55,7 @@ once daily delivery is enabled and the migration has been applied.
 
 The reader selects the configured folder in read-only mode and fetches by UID.
 It does not change read/unread flags, send mail, move/delete mail, visit links,
-load images or download attachments. HTML bodies become plain text. Attached
+follow discussion links or download document attachments. HTML bodies become plain text. Attached
 forwarded emails are excluded. App passwords themselves are account-scoped;
 the Atlas implementation limits its operations to reading.
 
@@ -62,7 +63,39 @@ Manual reads: up to 20 results per inbox from the last 30 days, with explicit
 more-results warnings. Daily reports: at most 500 metadata candidates and 50
 matched bodies per inbox, up to 32 KiB per body. Crossing these safe limits or
 missing receipt dates fails the report rather than silently advancing history.
-Partial bodies remain explicitly flagged; attachments are never summarized.
+Partial bodies remain explicitly flagged; document attachments are never summarized.
+
+### Images and lesson tables
+
+The reader inspects the HTML alternative so image-only content is detected even
+when a plain-text alternative contains only a notification. CID-referenced inline
+PNG/JPEG images are fetched from the same read-only IMAP connection. Hosted images
+are fetched only from exact approved `SCHOOL_MAIL_IMAGE_HOSTS` entries. No host is
+trusted merely because it appears in an email; inspect the actual email source
+before approving a school/CDN hostname. Remote loading can register an email open
+with the sender; tiny explicitly sized tracking pixels are skipped, but this
+is not a guarantee against all tracking.
+
+The configured LLM provider receives bounded inline image bytes for literal
+transcription of table rows/subjects, homework, dates and materials. Image text
+is separate from the email body, explicitly identified in the UI and summary
+prompt, and never assumed complete when unreadable or partial. Logos are treated
+as decorative only when the image reader classifies them as such. Report-level
+source warnings remain for blocked, unsupported, oversized or low-resolution
+images. Vision is probabilistic: compare a real original lesson image against
+the extraction before enabling daily delivery. No provider image URL fetch is used.
+
+Image safeguards: maximum 1 MiB and 16 megapixels per PNG/JPEG; at most three
+images per message, 12 image attempts and 8 MiB per mailbox read; at most six
+distinct vision extractions per request, two messages processed concurrently.
+Repeated copies/logos reuse one extraction within the request. Blocked/excess
+images are flagged, not silently omitted. Base64 image bytes are removed before
+returning results to the browser and are not saved to the report database.
+
+Hosted image requests use HTTPS, validated public IPs pinned to the connection,
+exact hosts, bounded size/time, no redirects, no cookies, no authentication and
+no Referer. Unsupported image types, data URLs and CSS background images are
+flagged for original-email review. ManageBac discussion links are never opened.
 
 ## Daily schedule, reports and delivery
 

@@ -60,8 +60,10 @@ export default async function SchoolEmailPage() {
       </p>
       <p className="text-sm text-ink-faint">
         Reports group school updates, actions for parents, general notifications
-        and upcoming events. Email read status is preserved. Attachments are not
-        read; calendar events are not created.
+        and upcoming events. Email read status is preserved. Inline PNG/JPEG
+        images are read when accessible; blocked or unreadable images are
+        flagged. Document attachments are not read; calendar events are not
+        created.
       </p>
       <SchoolMailConnection
         configured={settings.accounts.some((a) => a.configured)}

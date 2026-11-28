@@ -5,8 +5,10 @@ import { OWNER_USER_ID } from "@/lib/owner";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
   callConfiguredProvider,
+  callConfiguredImageProvider,
   hasAiProviderConfigured,
 } from "@/lib/ai/providers";
+import { enrichImageText } from "@/lib/school-mail/vision";
 import { schoolMailAccounts } from "@/lib/school-mail/server";
 import { readSchoolMailbox } from "@/lib/school-mail/reader";
 import {
@@ -47,7 +49,10 @@ export async function previewSchoolReport(window = dailyWindow()) {
       "There are more emails than the safe batch limit, or email dates are missing. Review the mailbox before generating a complete report.",
     );
   return buildReport(
-    batches.flatMap((r) => r!.messages),
+    await enrichImageText(
+      batches.flatMap((r) => r!.messages),
+      callConfiguredImageProvider,
+    ),
     window,
     (prompt) =>
       callConfiguredProvider(prompt, 5000, AbortSignal.timeout(30000)),

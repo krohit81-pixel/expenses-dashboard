@@ -124,6 +124,26 @@ export function SchoolMailConnection({
                 {mail.body || "No readable message text available."}
               </p>
             </details>
+            {mail.imageText && (
+              <details>
+                <summary className="cursor-pointer text-sm font-semibold">
+                  Extracted lesson table / image text
+                </summary>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm">
+                  {mail.imageText}
+                </p>
+              </details>
+            )}
+            {mail.imageStatus === "partial" && (
+              <p className="text-sm text-negative">
+                Some image content could not be read. Check the original email.
+              </p>
+            )}
+            {mail.imageNotes?.map((note, index) => (
+              <p key={index} className="text-xs text-ink-faint">
+                {note}
+              </p>
+            ))}
             {mail.bodyStatus !== "complete" && (
               <p className="text-sm text-ink-faint">
                 {mail.bodyStatus === "truncated"
