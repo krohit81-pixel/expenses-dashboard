@@ -1,0 +1,110 @@
+"use client";
+import { useActionState } from "react";
+import {
+  schoolMailAction,
+  type SchoolMailActionState,
+} from "@/features/school-mail/api/actions";
+import { Button } from "@/components/ui/button";
+
+export function SchoolMailConnection({
+  configured,
+  sendersConfigured,
+}: {
+  configured: boolean;
+  sendersConfigured: boolean;
+}) {
+  const [state, action, pending] = useActionState(
+    schoolMailAction,
+    {} as SchoolMailActionState,
+  );
+  return (
+    <section className="space-y-4">
+      <form action={action} className="flex flex-wrap gap-3">
+        <Button
+          name="mode"
+          value="test"
+          type="submit"
+          variant="outline"
+          disabled={!configured || pending}
+        >
+          Test connection
+        </Button>
+        <Button
+          name="mode"
+          value="read"
+          type="submit"
+          disabled={!configured || !sendersConfigured || pending}
+        >
+          Read school emails
+        </Button>
+      </form>
+      <div aria-live="polite" role="status">
+        {pending && <p>Checking Yahoo…</p>}
+        {state.error && <p className="text-negative">{state.error}</p>}
+        {state.result && !pending && (
+          <div className="space-y-2">
+            <p className="font-semibold text-positive">
+              {state.mode === "test"
+                ? "Connection verified. The mailbox opens in read-only mode."
+                : `Read ${state.result.messages.length} school emails.`}
+            </p>
+            <p className="text-sm text-ink-faint">
+              Checked{" "}
+              {new Date(state.result.checkedAt).toLocaleString("en-IN", {
+                timeZone: "Asia/Kolkata",
+              })}{" "}
+              IST
+            </p>
+            {state.mode === "read" && state.result.messages.length === 0 && (
+              <p>
+                No matching emails found in the last 30 days. Check sender
+                filters and the configured folder.
+              </p>
+            )}
+            {state.result.moreCandidates && (
+              <p>
+                Showing a limited recent batch. Older results may exist; this is
+                not a complete mailbox history.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+      {!pending &&
+        state.result?.messages.map((mail) => (
+          <article
+            key={mail.id}
+            className="space-y-2 rounded-xl border border-line p-4"
+          >
+            <h2 className="break-words font-semibold">{mail.subject}</h2>
+            <p className="break-words text-sm">
+              {mail.sender} &lt;{mail.address}&gt;
+            </p>
+            <p className="text-xs text-ink-faint">
+              {mail.receivedAt
+                ? new Date(mail.receivedAt).toLocaleString("en-IN", {
+                    timeZone: "Asia/Kolkata",
+                  }) + " IST"
+                : "Date unavailable"}
+              {mail.unread ? " · Unread" : " · Read"}
+            </p>
+            <details>
+              <summary className="cursor-pointer text-sm font-semibold">
+                Read message
+              </summary>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm">
+                {mail.body || "No readable message text available."}
+              </p>
+            </details>
+            {mail.bodyStatus !== "complete" && (
+              <p className="text-sm text-ink-faint">
+                {mail.bodyStatus === "truncated"
+                  ? "Message text is truncated at 32 KB. Open Yahoo Mail for the complete email."
+                  : "The body could not be read. Open Yahoo Mail to view it."}
+              </p>
+            )}
+          </article>
+        ))}
+    </section>
+  );
+}

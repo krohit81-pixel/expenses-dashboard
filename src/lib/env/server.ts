@@ -173,6 +173,12 @@ const serverEnvSchema = z.object({
   // the school's own tenant configuration, not this app.
   AHAANA_SCHOOL_EMAIL: optionalEnvString(),
   AHAANA_SCHOOL_EMAIL_PASSWORD: optionalEnvString(),
+  // Opt-in Yahoo school reader. Credentials stay server-only; sender filters
+  // are required before reading, but not for a connection test.
+  YAHOO_EMAIL: optionalEnvString(),
+  YAHOO_APP_PASSWORD: optionalEnvString(),
+  SCHOOL_EMAIL_SENDERS: optionalEnvString(),
+  YAHOO_SCHOOL_FOLDER: optionalEnvString(),
 });
 
 function formatZodError(prefix: string, error: z.ZodError): string {
@@ -209,6 +215,10 @@ function parseServerEnv() {
     VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
     VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
     VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+    YAHOO_EMAIL: process.env.YAHOO_EMAIL,
+    YAHOO_APP_PASSWORD: process.env.YAHOO_APP_PASSWORD,
+    SCHOOL_EMAIL_SENDERS: process.env.SCHOOL_EMAIL_SENDERS,
+    YAHOO_SCHOOL_FOLDER: process.env.YAHOO_SCHOOL_FOLDER,
     AHAANA_SCHOOL_EMAIL: process.env.AHAANA_SCHOOL_EMAIL,
     AHAANA_SCHOOL_EMAIL_PASSWORD: process.env.AHAANA_SCHOOL_EMAIL_PASSWORD,
   });

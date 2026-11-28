@@ -1,0 +1,184 @@
+import { Readable } from "node:stream";
+import type { ImapFlow, FetchMessageObject } from "imapflow";
+import { describe, expect, it, vi } from "vitest";
+import { readSchoolMailbox } from "./reader";
+const config = {
+  email: "parent@yahoo.com",
+  password: "app password",
+  senders: "@school.test",
+};
+function fixture() {
+  const client = {
+    on: vi.fn(),
+    connect: vi.fn().mockResolvedValue(undefined),
+    getMailboxLock: vi.fn().mockResolvedValue({ release: vi.fn() }),
+    search: vi.fn().mockResolvedValue([1, 2]),
+    fetchAll: vi
+      .fn()
+      .mockResolvedValue([
+        message(1, "other@personal.test"),
+        message(2, "notice@school.test"),
+      ]),
+    download: vi
+      .fn()
+      .mockImplementation(async () => ({
+        meta: { charset: "utf-8" },
+        content: Readable.from([Buffer.from("Exam tomorrow at 10 am")]),
+      })),
+    usable: true,
+    mailbox: { uidValidity: 123n },
+    logout: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn(),
+  };
+  const create = vi.fn(() => client as unknown as ImapFlow);
+  return { client, create };
+}
+function message(uid: number, address: string): FetchMessageObject {
+  return {
+    uid,
+    seq: uid,
+    envelope: { from: [{ name: "School", address }], subject: "Exam schedule" },
+    internalDate: new Date("2026-11-28T06:00:00Z"),
+    flags: new Set(),
+    bodyStructure: { type: "text/plain", part: "1" },
+  };
+}
+describe("read-only Yahoo mailbox", () => {
+  it("tests connection without searching or downloading any messages", async () => {
+    const { client, create } = fixture();
+    const result = await readSchoolMailbox(
+      { ...config, senders: undefined },
+      "test",
+      create,
+    );
+    expect(result.messages).toEqual([]);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: "imap.mail.yahoo.com",
+        port: 993,
+        secure: true,
+        logger: false,
+        auth: { user: config.email, pass: "apppassword" },
+      }),
+    );
+    expect(client.getMailboxLock).toHaveBeenCalledWith("INBOX", {
+      readOnly: true,
+    });
+    expect(client.search).not.toHaveBeenCalled();
+    expect(client.download).not.toHaveBeenCalled();
+    expect(client.logout).toHaveBeenCalled();
+    expect(client.close).toHaveBeenCalled();
+  });
+  it("fails closed without credentials or sender filters", async () => {
+    const { create } = fixture();
+    await expect(readSchoolMailbox({}, "test", create)).rejects.toThrow(
+      "Configure",
+    );
+    await expect(
+      readSchoolMailbox({ ...config, senders: undefined }, "read", create),
+    ).rejects.toThrow("SCHOOL_EMAIL_SENDERS");
+    expect(create).not.toHaveBeenCalled();
+  });
+  it("fetches metadata before bodies, filters exact senders and uses stable UID downloads", async () => {
+    const { client, create } = fixture();
+    const result = await readSchoolMailbox(config, "read", create);
+    expect(result.messages).toEqual([
+      expect.objectContaining({
+        id: "123:2",
+        body: "Exam tomorrow at 10 am",
+        unread: true,
+        bodyStatus: "complete",
+        address: "notice@school.test",
+      }),
+    ]);
+    expect(client.download).toHaveBeenCalledExactlyOnceWith("2", "1", {
+      uid: true,
+      maxBytes: 32768,
+    });
+    expect(client.fetchAll.mock.invocationCallOrder[0]).toBeLessThan(
+      client.download.mock.invocationCallOrder[0],
+    );
+    expect(client.search).toHaveBeenCalledWith(
+      { since: expect.any(Date), from: "@school.test" },
+      { uid: true },
+    );
+  });
+  it("handles empty search results without fetching invalid IMAP ranges", async () => {
+    const { client, create } = fixture();
+    client.search.mockResolvedValue(false);
+    expect((await readSchoolMailbox(config, "read", create)).messages).toEqual(
+      [],
+    );
+    expect(client.fetchAll).not.toHaveBeenCalled();
+  });
+  it("reports partial body failures without claiming the text was read", async () => {
+    const { client, create } = fixture();
+    client.download.mockRejectedValue(new Error("secret internal detail"));
+    const result = await readSchoolMailbox(config, "read", create);
+    expect(result.messages[0]).toMatchObject({
+      body: "",
+      bodyStatus: "unavailable",
+    });
+  });
+  it("never downloads attachment-only message bodies", async () => {
+    const { client, create } = fixture();
+    client.fetchAll.mockResolvedValue([
+      {
+        ...message(2, "notice@school.test"),
+        bodyStructure: { type: "application/pdf", disposition: "attachment" },
+      },
+    ]);
+    expect(
+      (await readSchoolMailbox(config, "read", create)).messages[0].bodyStatus,
+    ).toBe("unavailable");
+    expect(client.download).not.toHaveBeenCalled();
+  });
+  it("flags bounded body content as truncated", async () => {
+    const { client, create } = fixture();
+    client.download.mockResolvedValue({
+      meta: { charset: "utf-8" },
+      content: Readable.from([Buffer.alloc(32768, 65)]),
+    });
+    expect(
+      (await readSchoolMailbox(config, "read", create)).messages[0].bodyStatus,
+    ).toBe("truncated");
+  });
+  it("bounds fetched metadata and body downloads", async () => {
+    const { client, create } = fixture();
+    client.search.mockResolvedValue(
+      Array.from({ length: 150 }, (_, i) => i + 1),
+    );
+    client.fetchAll.mockResolvedValue(
+      Array.from({ length: 100 }, (_, i) =>
+        message(i + 1, "notice@school.test"),
+      ),
+    );
+    const result = await readSchoolMailbox(config, "read", create);
+    expect(client.fetchAll.mock.calls[0][0]).toHaveLength(100);
+    expect(client.download).toHaveBeenCalledTimes(20);
+    expect(result.messages).toHaveLength(20);
+    expect(result.moreCandidates).toBe(true);
+    expect(result.messages[0].id).toBe("123:100");
+  });
+  it("sanitizes auth errors and closes failed connections", async () => {
+    const { client, create } = fixture();
+    client.connect.mockRejectedValue(
+      Object.assign(new Error("secret"), { authenticationFailed: true }),
+    );
+    await expect(readSchoolMailbox(config, "test", create)).rejects.toThrow(
+      "Yahoo rejected the login",
+    );
+    expect(client.close).toHaveBeenCalled();
+  });
+  it("releases mailbox locks on search failures without returning server errors", async () => {
+    const { client, create } = fixture();
+    client.search.mockRejectedValue(new Error("private details"));
+    await expect(readSchoolMailbox(config, "read", create)).rejects.toThrow(
+      "Could not read",
+    );
+    expect(
+      (await client.getMailboxLock.mock.results[0].value).release,
+    ).toHaveBeenCalled();
+    expect(client.close).toHaveBeenCalled();
+  });
+});

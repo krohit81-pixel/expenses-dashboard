@@ -54,6 +54,10 @@ describe("serverEnv", () => {
     expect(serverEnv.VAPID_SUBJECT).toBeUndefined();
     expect(serverEnv.AHAANA_SCHOOL_EMAIL).toBeUndefined();
     expect(serverEnv.AHAANA_SCHOOL_EMAIL_PASSWORD).toBeUndefined();
+    expect(serverEnv.YAHOO_EMAIL).toBeUndefined();
+    expect(serverEnv.YAHOO_APP_PASSWORD).toBeUndefined();
+    expect(serverEnv.SCHOOL_EMAIL_SENDERS).toBeUndefined();
+    expect(serverEnv.YAHOO_SCHOOL_FOLDER).toBeUndefined();
   });
 
   it("throws with a readable message when a required var is missing", async () => {
