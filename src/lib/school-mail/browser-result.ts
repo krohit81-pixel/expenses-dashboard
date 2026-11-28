@@ -1,5 +1,6 @@
 import type { SchoolMailResult } from "./reader";
 import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
+import { selectReportImageFacts } from "./report-image-facts";
 
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 function clip(text: string, allowance: number): string {
@@ -30,7 +31,9 @@ export function browserSchoolMailResult(
         ...mail,
         body: "",
         imageText: "",
-        imageFacts: mail.imageFacts?.slice(0, 12),
+        imageFacts: mail.imageFacts
+          ? selectReportImageFacts(mail.imageFacts)
+          : undefined,
         imageNotes:
           (mail.imageFacts?.length ?? 0) > 12
             ? [

@@ -13,6 +13,29 @@ const mail: SchoolEmail = {
   bodyStatus: "complete",
 };
 describe("bounded browser source inspection", () => {
+  it("retains later-image parent requirements within the source-preview fact cap", () => {
+    const imageFacts = [
+      ...Array.from({ length: 15 }, (_, i) => ({
+        kind: "event" as const,
+        image: 1,
+        text: `Heading ${i}`,
+      })),
+      {
+        kind: "materials" as const,
+        image: 3,
+        text: "Bring the school ID card.",
+      },
+    ];
+    const result = browserSchoolMailResult({
+      checkedAt: "now",
+      moreCandidates: false,
+      messages: [{ ...mail, imageFacts }],
+    });
+    expect(result.messages[0].imageFacts).toHaveLength(12);
+    expect(result.messages[0].imageFacts?.some((f) => f.image === 3)).toBe(
+      true,
+    );
+  });
   it("preserves ordinary source text and removes image bytes", () => {
     const r = browserSchoolMailResult({
       checkedAt: "now",

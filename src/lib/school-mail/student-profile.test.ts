@@ -43,6 +43,25 @@ const parse = (value: object, source = mail) =>
     combineEmails([source]),
   )[0];
 describe("Ahaana school-mail preference", () => {
+  it("ignores unused evidence on ordinary notices but retains strict summary and roster bounds", () => {
+    const ordinary = {
+      ...mail,
+      subject: "School award",
+      body: "School won an award.",
+      imageText: undefined,
+    };
+    const longEvidence = Array.from({ length: 4 }, () => "x".repeat(1000));
+    expect(
+      parse(
+        { ...item, summary: "School won an award.", evidence: longEvidence },
+        ordinary,
+      ).summary,
+    ).toBe("School won an award.");
+    expect(() =>
+      parse({ ...item, summary: "x".repeat(351) }, ordinary),
+    ).toThrow();
+    expect(() => parse({ ...item, evidence: longEvidence })).toThrow();
+  });
   it("grounds separate heading and student-row quotes without requiring intervening classmates", () => {
     const heading = "Grade 8B";
     const studentRow = "Ahaana Kohli | 10:30 am | Room 12";
