@@ -383,6 +383,8 @@ Ahaana Kohli / Grade 8B checks apply before a student-specific suggestion is sho
 A PTM reminder's evidence must stay within the validated row/heading evidence;
 a classmate's slot cannot supply her time. Exact duplicate title/date/time
 suggestions are consolidated within a report. Existing calendar entries are not
-queried or changed. Suggestions require confirmation using the existing reminder
-workflow; this feature creates no reminders, events, tasks or notification jobs.
+queried or changed. To create a suggested reminder, send the existing Atlas bot a
+full “Remind me…” request with the action, date and preferred alert timing (a bare
+“yes” does not select a report item). This feature creates no reminders, events,
+tasks or notification jobs.
 No dependencies, environment variables, database migrations or schedule changes.

@@ -361,7 +361,7 @@ export async function buildReport(
         `• Create reminder: ${reminder.title.replace(/[\r\n]+/g, " ")} — ${reminderWhen(reminder)} [${mail.sources.join(" + ")} #${reminder.emailId}]`,
       );
     }
-    lines.push("Confirm which reminders you want and when to be notified.", "");
+    lines.push("To create one, send Atlas a “Remind me…” message with the action, date and your preferred alert timing.", "");
   }
   if (suggestions.review.length) {
     lines.push(

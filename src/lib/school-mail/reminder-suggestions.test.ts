@@ -194,6 +194,7 @@ describe("school report reminder suggestions", () => {
     expect(report).toContain(
       "Create reminder: Pay cafeteria fees — 28 Nov 2026 — choose a reminder time [Yahoo #1]",
     );
+    expect(report).toContain("send Atlas a “Remind me…” message");
     expect(generate).toHaveBeenCalledTimes(1);
     expect(reportChunks(report).join("")).toBe(report);
   });
