@@ -93,6 +93,7 @@ export async function callGemini(
   maxTokens = 300,
   signal?: AbortSignal,
   images?: EmailImage[],
+  jsonSchema?: Record<string, unknown>,
 ): Promise<string | null> {
   const model = serverEnv.GEMINI_MODEL ?? DEFAULT_GEMINI_MODEL;
 
@@ -113,7 +114,15 @@ export async function callGemini(
             ],
           },
         ],
-        generationConfig: { maxOutputTokens: maxTokens },
+        generationConfig: {
+          maxOutputTokens: maxTokens,
+          ...(jsonSchema
+            ? {
+                responseMimeType: "application/json",
+                responseJsonSchema: jsonSchema,
+              }
+            : {}),
+        },
       }),
     },
   );
@@ -164,6 +173,7 @@ export async function callConfiguredProvider(
   prompt: string,
   maxTokens = 300,
   signal?: AbortSignal,
+  jsonSchema?: Record<string, unknown>,
 ): Promise<string | null> {
   const anthropicKey = serverEnv.ANTHROPIC_API_KEY;
   const geminiKey = serverEnv.GEMINI_API_KEY;
@@ -173,7 +183,14 @@ export async function callConfiguredProvider(
   if (anthropicKey) {
     return callAnthropic(anthropicKey, prompt, maxTokens, signal);
   }
-  return callGemini(geminiKey as string, prompt, maxTokens, signal);
+  return callGemini(
+    geminiKey as string,
+    prompt,
+    maxTokens,
+    signal,
+    undefined,
+    jsonSchema,
+  );
 }
 
 /** Image text extraction uses the existing configured provider and bounded inline

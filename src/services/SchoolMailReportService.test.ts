@@ -114,4 +114,31 @@ describe("combined School mails workflow", () => {
     expect(result.report).toContain("from Yahoo (date preview)");
     expect(mocks.db).not.toHaveBeenCalled();
   });
+  it("retains safe source inspection when a selected-date AI summary is invalid", async () => {
+    mocks.accounts.mockReturnValue([
+      { provider: "yahoo", email: "a@yahoo.com", password: "app" },
+    ]);
+    mocks.read.mockResolvedValue({
+      messages: [
+        {
+          id: "1",
+          mailbox: "yahoo",
+          sender: "School",
+          address: "teacher@school.test",
+          subject: "Parent action",
+          body: "Return consent",
+          bodyStatus: "complete",
+          receivedAt: "2026-11-27T10:00Z",
+          unread: true,
+        },
+      ],
+      moreCandidates: false,
+    });
+    mocks.generate.mockResolvedValue('{"items":[]}');
+    const result = await previewSchoolReportDate("2026-11-27");
+    expect(result.error).toContain("AI report generation failed");
+    expect(result.result.messages).toHaveLength(1);
+    expect(result.report).toBe("");
+    expect(mocks.db).not.toHaveBeenCalled();
+  });
 });

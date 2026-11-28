@@ -14,6 +14,7 @@ import { schoolMailAccounts } from "@/lib/school-mail/server";
 import { readSchoolMailbox, SchoolMailError } from "@/lib/school-mail/reader";
 import {
   buildReport,
+  SCHOOL_REPORT_JSON_SCHEMA,
   dailyWindow,
   type ReportWindow,
 } from "@/lib/school-mail/report";
@@ -72,17 +73,26 @@ async function generateSchoolPreview(
     batches.flatMap((r) => r!.messages),
     callConfiguredImageProvider,
   );
+  let previewError: string | undefined;
   let report = await buildReport(messages, window, (prompt) =>
-    callConfiguredProvider(prompt, 5000, AbortSignal.timeout(30000)),
+    callConfiguredProvider(
+      prompt,
+      5000,
+      AbortSignal.timeout(30000),
+      SCHOOL_REPORT_JSON_SCHEMA,
+    ),
   ).catch((error: unknown) => {
     const kind = error instanceof Error ? error.name : "unknown";
     const status =
       error instanceof Error
         ? error.message.match(/returned (\d{3})/)?.[1]
         : undefined;
-    throw new SchoolMailError(
-      `AI report generation failed (${status ? `HTTP ${status}` : kind}). No report was delivered; original messages are unchanged.`,
-    );
+    const message = `AI report generation failed (${status ? `HTTP ${status}` : kind}). No report was delivered; original messages are unchanged.`;
+    if (configuredOnly) {
+      previewError = message;
+      return "";
+    }
+    throw new SchoolMailError(message);
   });
   const names = accounts.map((a) =>
     a.provider === "gmail" ? "Gmail" : "Yahoo",
@@ -93,6 +103,7 @@ async function generateSchoolPreview(
       `from ${names.join(" and ")} (date preview).`,
     );
   return {
+    ...(previewError ? { error: previewError } : {}),
     report,
     result: {
       checkedAt: new Date().toISOString(),
