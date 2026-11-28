@@ -24,13 +24,18 @@ export const hasConflictingClass = (text: string) => {
   );
 };
 export function needsStudentSelection(text: string) {
-  return /\bPTM\b|parent[\s-]*teacher|\b(?:appointment|time[\s-]*slot|slots)\b|(?:student|pupil).{0,40}(?:names?|roll|schedule|marks|details)|(?:names?|roll).{0,40}(?:student|pupil)|\bname\b.{0,60}\b(?:class|grade)\b.{0,60}\b(?:time|slot|roll|date)\b/i.test(
+  return /\bPTM\b|parent[\s-]*teacher|\b(?:appointment|time[\s-]*slot|slots)\b|\b(?:students?|pupils?)\b.{0,40}\b(?:names?|roll|schedule|marks|details)\b|\b(?:names?|roll)\b.{0,40}\b(?:students?|pupils?)\b|\bname\b.{0,60}\b(?:class|grade)\b.{0,60}\b(?:time|slot|roll|date)\b/i.test(
     text,
   );
 }
 
 /** Literal grounding cannot prove that the visual transcription was correct. */
-export function validStudentEvidence(evidence: string, source: string) {
+export function validStudentEvidence(
+  evidence: string | string[],
+  source: string,
+) {
+  const quotes = Array.isArray(evidence) ? evidence : [evidence];
+  const joined = quotes.join("\n");
   const normalize = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
   const timedRows = new Set(
     source
@@ -42,11 +47,14 @@ export function validStudentEvidence(evidence: string, source: string) {
       .map(normalize),
   );
   return (
-    Boolean(evidence.trim()) &&
-    normalize(source).includes(normalize(evidence)) &&
-    hasStudentName(evidence) &&
-    hasStudentClass(evidence) &&
-    !hasConflictingClass(evidence) &&
+    quotes.length > 0 &&
+    quotes.every(
+      (quote) =>
+        Boolean(quote.trim()) && normalize(source).includes(normalize(quote)),
+    ) &&
+    hasStudentName(joined) &&
+    hasStudentClass(joined) &&
+    !hasConflictingClass(joined) &&
     timedRows.size <= 1
   );
 }

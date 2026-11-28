@@ -10,6 +10,7 @@ import {
   combineEmails,
   dailyWindow,
   parseReportItems,
+  SCHOOL_REPORT_JSON_SCHEMA,
 } from "./report";
 import { IMAGE_READING_PROMPT } from "./vision";
 import type { SchoolEmail } from "./reader";
@@ -42,6 +43,33 @@ const parse = (value: object, source = mail) =>
     combineEmails([source]),
   )[0];
 describe("Ahaana school-mail preference", () => {
+  it("grounds separate heading and student-row quotes without requiring intervening classmates", () => {
+    const heading = "Grade 8B";
+    const studentRow = "Ahaana Kohli | 10:30 am | Room 12";
+    const source = `${heading}\n${other}\n${studentRow}`;
+    expect(validStudentEvidence([heading, studentRow], source)).toBe(true);
+    expect(validStudentEvidence([`${heading}${studentRow}`], source)).toBe(
+      false,
+    );
+    expect(
+      validStudentEvidence(
+        [heading, studentRow.replace("10:30", "11:30")],
+        source,
+      ),
+    ).toBe(false);
+    expect(parse({ ...item, evidence: [row] }).summary).toContain("10:30");
+  });
+  it("keeps provider array constraints simple while preserving local report bounds", () => {
+    expect(SCHOOL_REPORT_JSON_SCHEMA.properties.items).not.toHaveProperty(
+      "maxItems",
+    );
+    expect(() =>
+      parseReportItems(
+        JSON.stringify({ items: Array.from({ length: 31 }, () => item) }),
+        combineEmails([mail]),
+      ),
+    ).toThrow();
+  });
   it.each(["Grade 8B", "Class 8 B", "Class VIII-B", "Homeroom (8) B"])(
     "recognizes %s",
     (text) => expect(hasStudentClass(text)).toBe(true),
@@ -115,6 +143,31 @@ describe("Ahaana school-mail preference", () => {
         { ...mail, body: evidence },
       ).summary,
     ).toBe(evidence);
+  });
+  it("keeps ordinary student enrolment instructions out of roster handling", async () => {
+    const text =
+      "Any student willing to enroll mid-term will be charged for the full term. Students should use their ID cards.";
+    expect(needsStudentSelection(text)).toBe(false);
+    const source = {
+      ...mail,
+      subject: "Cafeteria",
+      body: text,
+      imageText: text,
+      imageFacts: [{ kind: "action" as const, text }],
+    };
+    const report = await buildReport([source], window, async () =>
+      JSON.stringify({
+        items: [
+          {
+            emailId: 1,
+            category: "Actions for parents",
+            summary: "Enrol for cafeteria services.",
+          },
+        ],
+      }),
+    );
+    expect(report).toContain(text);
+    expect(report).not.toContain("no unambiguous Ahaana");
   });
   it("does not drop general school news", async () => {
     const schoolwide = {
