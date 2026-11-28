@@ -12,6 +12,7 @@ import { ImapFlow } from "imapflow";
 import { bodyText, matchesSender, parseSenders, selectBody } from "./content";
 import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
 import type { ImageFact } from "./image-extraction";
+import { completeImage } from "./complete-image";
 
 export interface SchoolMailConfig {
   provider?: "yahoo" | "gmail";
@@ -186,7 +187,11 @@ export async function readSchoolMailbox(
             const downloaded = await client.download(
               String(message.uid),
               part.part || "1",
-              { uid: true, maxBytes: MAX_BODY_BYTES },
+              {
+                uid: true,
+                maxBytes: MAX_BODY_BYTES,
+                chunkSize: Math.ceil(MAX_BODY_BYTES * 1.4) + 1024,
+              },
             );
             const chunks: Buffer[] = [];
             for await (const chunk of downloaded.content)
@@ -252,20 +257,48 @@ export async function readSchoolMailbox(
                 throw new Error("Unsupported inline image");
               // BODYSTRUCTURE size can include MIME base64/line wrapping.
               // Enforce the limit on ImapFlow's decoded stream, not wire size.
-              const downloaded = await client.download(
-                String(message.uid),
-                match.part,
-                { uid: true, maxBytes: maxBytes + 1 },
-              );
-              const chunks: Buffer[] = [];
-              for await (const chunk of downloaded.content) {
-                imageBudget -= chunk.length;
-                chunks.push(Buffer.from(chunk));
+              for (let pass = 0; pass < 2; pass++) {
+                const available = Math.min(MAX_IMAGE_BYTES, imageBudget);
+                const downloaded = await client.download(
+                  String(message.uid),
+                  match.part,
+                  {
+                    uid: true,
+                    maxBytes: available + 1,
+                    // A single bounded larger FETCH avoids inter-chunk early
+                    // termination seen with Yahoo. Still limit decoded bytes.
+                    ...(pass
+                      ? { chunkSize: Math.ceil((available + 1) * 1.4) + 1024 }
+                      : {}),
+                  },
+                );
+                const chunks: Buffer[] = [];
+                let total = 0;
+                for await (const chunk of downloaded.content) {
+                  imageBudget -= chunk.length;
+                  total += chunk.length;
+                  if (total > available) {
+                    downloaded.content.destroy();
+                    throw new Error("Image byte budget reached");
+                  }
+                  chunks.push(Buffer.from(chunk));
+                }
+                const bytes = Buffer.concat(chunks);
+                try {
+                  image = await completeImage(bytes);
+                  break;
+                } catch {
+                  if (
+                    pass ||
+                    !validatedImage(bytes) ||
+                    imageBudget <= 0 ||
+                    imageAttempts >= limits.imageAttemptsPerMailbox ||
+                    Date.now() >= imageDeadline
+                  )
+                    throw new Error("Incomplete or corrupt inline image");
+                  imageAttempts++;
+                }
               }
-              const bytes = Buffer.concat(chunks);
-              if (bytes.length > maxBytes)
-                throw new Error("Image byte budget reached");
-              image = validatedImage(bytes);
               if (image) image.mimeBytes = match.size;
             } else if (/^data:image\/(png|jpeg);base64,/i.test(reference)) {
               const encoded = reference
@@ -278,7 +311,7 @@ export async function readSchoolMailbox(
                 throw new Error("Inline data image is too large or invalid");
               const decoded = Buffer.from(encoded, "base64");
               imageBudget -= decoded.length;
-              image = validatedImage(decoded);
+              image = await completeImage(decoded);
             } else if (/^https:/i.test(reference)) {
               const hosts = (config.imageHosts ?? "")
                 .split(";")
@@ -306,12 +339,14 @@ export async function readSchoolMailbox(
               skippedPixels++;
               continue;
             }
+            if (/^https:/i.test(reference))
+              await completeImage(Buffer.from(image.data, "base64"));
             images.push(image);
           } catch (error) {
             imageNotes.push(
               error instanceof ImageRetrievalError
                 ? error.message
-                : "An embedded or hosted image was not loaded. Check the original email; hosted images require an approved SCHOOL_MAIL_IMAGE_HOSTS entry.",
+                : "An embedded or hosted image was not loaded or could not be fully decoded. Check the original email; hosted images also require an approved SCHOOL_MAIL_IMAGE_HOSTS entry.",
             );
           }
         }

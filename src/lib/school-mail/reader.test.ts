@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { Readable } from "node:stream";
 import type { ImapFlow, FetchMessageObject } from "imapflow";
 import { describe, expect, it, vi } from "vitest";
@@ -43,6 +44,88 @@ function message(uid: number, address: string): FetchMessageObject {
   };
 }
 describe("image-bearing school emails", () => {
+  it("recovers a truncated JPEG using one larger bounded UID download", async () => {
+    const { client, create } = fixture();
+    const pixels = Buffer.alloc(640 * 240 * 3);
+    for (let i = 0; i < pixels.length; i++)
+      pixels[i] = (i * 31 + (i >> 8)) % 256;
+    const jpg = await sharp(pixels, {
+      raw: { width: 640, height: 240, channels: 3 },
+    })
+      .jpeg({ quality: 95 })
+      .toBuffer();
+    const truncated = jpg.subarray(0, Math.floor(jpg.length / 2));
+    client.fetchAll.mockResolvedValue([
+      {
+        ...message(2, "notice@school.test"),
+        bodyStructure: {
+          type: "multipart/related",
+          childNodes: [
+            { type: "text/html", part: "1" },
+            {
+              type: "image/jpeg",
+              id: "<table>",
+              part: "2",
+              size: Math.ceil(jpg.length * 1.37),
+            },
+          ],
+        },
+      },
+    ]);
+    let reads = 0;
+    client.download.mockImplementation(async (_uid, part) => ({
+      meta: { charset: "utf-8" },
+      content: Readable.from([
+        part === "1"
+          ? Buffer.from('<img src="cid:table">')
+          : ++reads === 1
+            ? truncated
+            : jpg,
+      ]),
+    }));
+    const result = await readSchoolMailbox(config, "read", create);
+    expect(reads).toBe(2);
+    expect(Buffer.from(result.messages[0].images![0].data, "base64")).toEqual(
+      jpg,
+    );
+    expect(result.messages[0].imageStatus).toBe("pending");
+    expect(client.download).toHaveBeenLastCalledWith("2", "2", {
+      uid: true,
+      maxBytes: limits.imageBytes + 1,
+      chunkSize: Math.ceil((limits.imageBytes + 1) * 1.4) + 1024,
+    });
+  });
+  it("rejects a header-only image after bounded recovery instead of sending grey pixels to the LLM", async () => {
+    const { client, create } = fixture();
+    const png = Buffer.alloc(32);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
+    png.write("IHDR", 12);
+    png.writeUInt32BE(640, 16);
+    png.writeUInt32BE(240, 20);
+    client.fetchAll.mockResolvedValue([
+      {
+        ...message(2, "notice@school.test"),
+        bodyStructure: {
+          type: "multipart/related",
+          childNodes: [
+            { type: "text/html", part: "1" },
+            { type: "image/png", id: "<table>", part: "2" },
+          ],
+        },
+      },
+    ]);
+    client.download.mockImplementation(async (_uid, part) => ({
+      meta: { charset: "utf-8" },
+      content: Readable.from([
+        part === "1" ? Buffer.from('<img src="cid:table">') : png,
+      ]),
+    }));
+    const result = await readSchoolMailbox(config, "read", create);
+    expect(client.download).toHaveBeenCalledTimes(3);
+    expect(result.messages[0].images).toHaveLength(0);
+    expect(result.messages[0].imageStatus).toBe("partial");
+    expect(result.messages[0].imageNotes?.join(" ")).toContain("fully decoded");
+  });
   it("charges failed image decodes against the inbox byte budget", async () => {
     const { client, create } = fixture();
     const parts = Array.from({ length: 17 }, (_, i) => ({
@@ -75,11 +158,11 @@ describe("image-bearing school emails", () => {
   });
   it("reads bounded PNG data images embedded directly in HTML without network access", async () => {
     const { client, create } = fixture();
-    const png = Buffer.alloc(32);
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
-    png.write("IHDR", 12);
-    png.writeUInt32BE(640, 16);
-    png.writeUInt32BE(240, 20);
+    const png = await sharp({
+      create: { width: 640, height: 240, channels: 3, background: "white" },
+    })
+      .png()
+      .toBuffer();
     client.fetchAll.mockResolvedValue([
       {
         ...message(2, "notice@school.test"),
@@ -116,10 +199,13 @@ describe("image-bearing school emails", () => {
       })),
     );
     const png = Buffer.alloc(limits.imageBytes);
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
-    png.write("IHDR", 12);
-    png.writeUInt32BE(640, 16);
-    png.writeUInt32BE(240, 20);
+    (
+      await sharp({
+        create: { width: 640, height: 240, channels: 3, background: "white" },
+      })
+        .png()
+        .toBuffer()
+    ).copy(png);
     client.download.mockImplementation(async (_uid, part) => ({
       meta: { charset: "utf-8" },
       content: Readable.from([
@@ -155,11 +241,11 @@ describe("image-bearing school emails", () => {
         },
       },
     ]);
-    const png = Buffer.alloc(32);
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
-    png.write("IHDR", 12);
-    png.writeUInt32BE(640, 16);
-    png.writeUInt32BE(240, 20);
+    const png = await sharp({
+      create: { width: 640, height: 240, channels: 3, background: "white" },
+    })
+      .png()
+      .toBuffer();
     client.download.mockImplementation(async (_uid, part) => ({
       meta: { charset: "utf-8" },
       content: Readable.from([
@@ -202,10 +288,13 @@ describe("image-bearing school emails", () => {
       },
     ]);
     const png = Buffer.alloc(limits.imageBytes);
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
-    png.write("IHDR", 12);
-    png.writeUInt32BE(640, 16);
-    png.writeUInt32BE(240, 20);
+    (
+      await sharp({
+        create: { width: 640, height: 240, channels: 3, background: "white" },
+      })
+        .png()
+        .toBuffer()
+    ).copy(png);
     client.download.mockImplementation(async (_uid, part) => ({
       meta: { charset: "utf-8" },
       content: Readable.from([
@@ -334,6 +423,7 @@ describe("read-only Yahoo mailbox", () => {
     expect(client.download).toHaveBeenCalledExactlyOnceWith("2", "1", {
       uid: true,
       maxBytes: limits.bodyBytes,
+      chunkSize: Math.ceil(limits.bodyBytes * 1.4) + 1024,
     });
     expect(client.fetchAll.mock.invocationCallOrder[0]).toBeLessThan(
       client.download.mock.invocationCallOrder[0],

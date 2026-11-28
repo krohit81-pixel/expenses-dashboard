@@ -318,3 +318,21 @@ dimensions and digests only, behind the same authentication. Nothing is sent to
 Telegram, saved to report history or passed to an LLM by this inspection endpoint.
 MIME wire-size metadata is shown separately from decoded byte count so truncated
 or corrupt downloads can be distinguished from OCR errors.
+
+
+### v4.4.6 — complete image downloads and student targeting
+
+Atlas fully decodes admitted PNG/JPEG images before AI extraction. A truncated
+inline image gets one larger bounded IMAP FETCH retry using the same UID/part.
+Both attempts count against inbox byte/attempt/time budgets; the 4 MiB decoded
+image limit remains. Invalid images are visibly incomplete rather than grey-filled
+images being treated as readable. Body downloads also use one bounded larger chunk.
+
+The household school-mail profile is **Ahaana Kohli, Grade 8B**, shared in
+`src/lib/school-mail/student-profile.ts`. It applies to OCR, recovered sections and
+summaries. Full-name and class evidence is required for student-specific PTM/list
+bullets. Missing/ambiguous/mismatched evidence is reported for review; general
+school instructions and 8B classwide notices remain eligible. Unfiltered roster
+facts are never appended to reports. Literal evidence validation cannot guarantee
+OCR accuracy; original-image review remains available. No calendar writes occur.
+No new environment variables, database migration or services are required.
