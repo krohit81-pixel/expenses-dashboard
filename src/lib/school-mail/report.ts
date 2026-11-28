@@ -22,12 +22,12 @@ export const SCHOOL_REPORT_JSON_SCHEMA = {
   properties: {
     items: {
       type: "array",
-      minItems: 1,
-      maxItems: 30,
+      // Avoid Gemini's schema-state explosion with bounded arrays and
+      // audience/evidence fields. Local Zod validation still enforces 1..30.
       items: {
         type: "object",
         properties: {
-          emailId: { type: "integer", minimum: 1 },
+          emailId: { type: "integer" },
           category: { type: "string", enum: [...categories] },
           audience: {
             type: "string",

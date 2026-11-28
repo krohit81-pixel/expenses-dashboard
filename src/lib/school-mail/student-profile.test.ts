@@ -10,6 +10,7 @@ import {
   combineEmails,
   dailyWindow,
   parseReportItems,
+  SCHOOL_REPORT_JSON_SCHEMA,
 } from "./report";
 import { IMAGE_READING_PROMPT } from "./vision";
 import type { SchoolEmail } from "./reader";
@@ -42,6 +43,17 @@ const parse = (value: object, source = mail) =>
     combineEmails([source]),
   )[0];
 describe("Ahaana school-mail preference", () => {
+  it("keeps provider array constraints simple while preserving local report bounds", () => {
+    expect(SCHOOL_REPORT_JSON_SCHEMA.properties.items).not.toHaveProperty(
+      "maxItems",
+    );
+    expect(() =>
+      parseReportItems(
+        JSON.stringify({ items: Array.from({ length: 31 }, () => item) }),
+        combineEmails([mail]),
+      ),
+    ).toThrow();
+  });
   it.each(["Grade 8B", "Class 8 B", "Class VIII-B", "Homeroom (8) B"])(
     "recognizes %s",
     (text) => expect(hasStudentClass(text)).toBe(true),
