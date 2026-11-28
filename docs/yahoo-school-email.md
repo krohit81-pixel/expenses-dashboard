@@ -113,10 +113,17 @@ stored confirmed IDs before an operator resolves a stuck `preparing`, `sending`
 or `uncertain` run. Never blindly reset progress or advance a failed window.
 A pending report for a prior day is completed before a newer report is prepared.
 
-## Rollout (not performed)
+## Rollout
 
-1. Review PR and the proposed migration `school_mail_daily_reports`.
-2. Apply migration in the approved environment; regenerate finance database types
+Database preparation completed on 28 November 2026: `school_mail_daily_reports`
+was applied to the connected Vitals project as version `20261128031436`. RLS,
+service-role access, blocked client access and both indexes were verified.
+Mailbox addresses are configured in Vercel Production; app passwords and the
+actual sender list remain required. Delivery remains disabled.
+
+1. Review the PR.
+2. The connected database migration is already applied. For other environments,
+   apply it once and regenerate finance database types
    against that schema before rollout. The repository's bootstrap type entry was
    checked against the isolated test schema.
 3. Add mailbox app passwords, account addresses and real sender filters.
