@@ -116,6 +116,31 @@ describe("Ahaana school-mail preference", () => {
       ).summary,
     ).toBe(evidence);
   });
+  it("keeps ordinary student enrolment instructions out of roster handling", async () => {
+    const text =
+      "Any student willing to enroll mid-term will be charged for the full term. Students should use their ID cards.";
+    expect(needsStudentSelection(text)).toBe(false);
+    const source = {
+      ...mail,
+      subject: "Cafeteria",
+      body: text,
+      imageText: text,
+      imageFacts: [{ kind: "action" as const, text }],
+    };
+    const report = await buildReport([source], window, async () =>
+      JSON.stringify({
+        items: [
+          {
+            emailId: 1,
+            category: "Actions for parents",
+            summary: "Enrol for cafeteria services.",
+          },
+        ],
+      }),
+    );
+    expect(report).toContain(text);
+    expect(report).not.toContain("no unambiguous Ahaana");
+  });
   it("does not drop general school news", async () => {
     const schoolwide = {
       ...mail,
