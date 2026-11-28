@@ -183,3 +183,23 @@ The SQL migration is tested with isolated Postgres semantics for uniqueness,
 claims, constraints, service-role grants and denied client roles. Production
 migration, live connectivity, live summarization and delivery remain unverified
 until the rollout steps are approved and credentials are configured.
+
+## Report history in Atlas
+
+Open the hamburger menu → **School mails** (`/school-mails`). Daily reports are
+saved before delivery; this page shows the exact report body used for Telegram,
+with its confirmed delivery status. Previews are not saved here.
+
+History covers today and the previous nine **India calendar dates**, based on the
+report's scheduled cutoff date, newest first. On the eleventh date, reports are
+hidden immediately. Cleanup runs before each enabled daily job and whenever
+history is opened. Apply `20261128075626_school_mail_report_retention.sql` first.
+It removes expired report text, message chunks and the destination; only small
+claim/checkpoint records and confirmed Telegram message IDs remain to prevent
+duplicate delivery and retain the last successful email cutoff. Expired unfinished
+runs are held for review, never automatically resent. Existing Telegram messages
+are not deleted. The page remains behind the existing Atlas access gate.
+
+Set production `SCHOOL_MAIL_REPORT_PROVIDERS=gmail;yahoo` to read both inboxes;
+each requires its own configured app password. A failed mailbox blocks a report
+rather than silently presenting one inbox as a complete combined report.

@@ -33,6 +33,7 @@ import {
   previewSchoolReport,
   previewSchoolReportDate,
   runSchoolMailReport,
+  recentSchoolReports,
 } from "./SchoolMailReportService";
 describe("combined School mails workflow", () => {
   beforeEach(() => {
@@ -158,5 +159,73 @@ describe("combined School mails workflow", () => {
     expect(report).toContain("from Yahoo.");
     expect(report).not.toContain("across Gmail and Yahoo");
     expect(mocks.read).toHaveBeenCalledTimes(1);
+  });
+  it("uses both explicitly selected inboxes and fails if either cannot authenticate", async () => {
+    mocks.env.SCHOOL_MAIL_REPORT_PROVIDERS = "gmail;yahoo";
+    mocks.read
+      .mockResolvedValueOnce({ messages: [], moreCandidates: false })
+      .mockRejectedValueOnce(new Error("Authentication failed"));
+    await expect(previewSchoolReport()).rejects.toThrow(
+      "One or more mailboxes",
+    );
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+  it("cleans before running and stops delivery if cleanup fails", async () => {
+    mocks.env.SCHOOL_MAIL_REPORT_ENABLED = "true";
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ error: { message: "Unavailable" } });
+    mocks.db.mockReturnValue({ rpc });
+    await expect(runSchoolMailReport()).rejects.toThrow("cleanup failed");
+    expect(rpc).toHaveBeenCalledWith("expire_school_mail_reports", {
+      p_user_id: "owner",
+    });
+    expect(mocks.read).not.toHaveBeenCalled();
+  });
+  it("returns saved reports only for the last ten India dates, scoped to the owner", async () => {
+    const saved = [
+      {
+        window_end: "2026-11-27T22:30Z",
+        status: "sent",
+        report: "Saved Telegram body",
+      },
+    ];
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      gte: vi.fn().mockReturnThis(),
+      lte: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: saved, error: null }),
+    };
+    const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+    mocks.db.mockReturnValue({ rpc, from: vi.fn().mockReturnValue(query) });
+    expect(await recentSchoolReports(new Date("2026-11-28T07:00Z"))).toEqual(
+      saved,
+    );
+    expect(rpc).toHaveBeenCalledWith("expire_school_mail_reports", {
+      p_user_id: "owner",
+    });
+    expect(query.eq).toHaveBeenCalledWith("user_id", "owner");
+    expect(query.gte).toHaveBeenCalledWith(
+      "window_end",
+      "2026-11-18T18:30:00.000Z",
+    );
+    expect(query.lte).toHaveBeenCalledWith(
+      "window_end",
+      "2026-11-28T07:00:00.000Z",
+    );
+    expect(query.limit).toHaveBeenCalledWith(10);
+    expect(mocks.read).not.toHaveBeenCalled();
+  });
+  it("reports unavailable history instead of an empty success when cleanup fails", async () => {
+    const from = vi.fn();
+    mocks.db.mockReturnValue({
+      rpc: vi.fn().mockResolvedValue({ error: {} }),
+      from,
+    });
+    expect(await recentSchoolReports()).toBeNull();
+    expect(from).not.toHaveBeenCalled();
   });
 });

@@ -1821,7 +1821,12 @@ export type Database = {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      expire_school_mail_reports: {
+        Args: { p_user_id: string };
+        Returns: number;
+      };
+    };
     Enums: {
       account_type:
         | "checking"
