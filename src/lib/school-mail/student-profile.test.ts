@@ -43,6 +43,22 @@ const parse = (value: object, source = mail) =>
     combineEmails([source]),
   )[0];
 describe("Ahaana school-mail preference", () => {
+  it("grounds separate heading and student-row quotes without requiring intervening classmates", () => {
+    const heading = "Grade 8B";
+    const studentRow = "Ahaana Kohli | 10:30 am | Room 12";
+    const source = `${heading}\n${other}\n${studentRow}`;
+    expect(validStudentEvidence([heading, studentRow], source)).toBe(true);
+    expect(validStudentEvidence([`${heading}${studentRow}`], source)).toBe(
+      false,
+    );
+    expect(
+      validStudentEvidence(
+        [heading, studentRow.replace("10:30", "11:30")],
+        source,
+      ),
+    ).toBe(false);
+    expect(parse({ ...item, evidence: [row] }).summary).toContain("10:30");
+  });
   it("keeps provider array constraints simple while preserving local report bounds", () => {
     expect(SCHOOL_REPORT_JSON_SCHEMA.properties.items).not.toHaveProperty(
       "maxItems",
