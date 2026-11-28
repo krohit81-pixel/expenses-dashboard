@@ -172,6 +172,33 @@ export function SchoolMailConnection({
                 </p>
               </details>
             )}
+            {((mail.imageAudit?.length ?? 0) > 0 ||
+              (mail.imageReferenceCount ?? 0) > 0) && (
+              <details>
+                <summary className="cursor-pointer text-sm font-semibold">
+                  Image reading details
+                </summary>
+                <p className="mt-2 text-xs text-ink-faint">
+                  {mail.imageReferenceCount ?? mail.imageAudit?.length ?? 0}{" "}
+                  image references detected; {mail.imageAudit?.length ?? 0}{" "}
+                  images downloaded. Missing downloads are listed in the
+                  warnings below.
+                </p>
+                <ul className="mt-2 space-y-2 text-sm">
+                  {(mail.imageAudit ?? []).map((image) => (
+                    <li key={image.image}>
+                      Image {image.image}: {image.status} · {image.passes}{" "}
+                      reading {image.passes === 1 ? "pass" : "passes"}
+                      {image.notes.map((note, index) => (
+                        <p key={index} className="text-xs text-ink-faint">
+                          {note}
+                        </p>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {mail.imageStatus === "partial" && (
               <p className="text-sm text-negative">
                 Some image content could not be read. Check the original email.
@@ -185,7 +212,7 @@ export function SchoolMailConnection({
             {mail.bodyStatus !== "complete" && (
               <p className="text-sm text-ink-faint">
                 {mail.bodyStatus === "truncated"
-                  ? "Message text is truncated at 32 KB. Open the original email for the complete email."
+                  ? "Message text was shortened for size limits. Open the original email for the complete text."
                   : "The body could not be read. Open the original email to view it."}
               </p>
             )}

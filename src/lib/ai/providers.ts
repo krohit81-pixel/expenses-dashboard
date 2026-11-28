@@ -1,6 +1,7 @@
 import "server-only";
 import type { EmailImage } from "@/lib/school-mail/images";
 import { SCHOOL_MAIL_LIMITS } from "@/lib/school-mail/limits";
+import { IMAGE_EXTRACTION_JSON_SCHEMA } from "@/lib/school-mail/image-extraction";
 
 import { serverEnv } from "@/lib/env/server";
 
@@ -23,6 +24,7 @@ export async function callAnthropic(
   maxTokens = 300,
   signal?: AbortSignal,
   images?: EmailImage[],
+  jsonSchema?: Record<string, unknown>,
 ): Promise<string | null> {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     signal,
@@ -35,6 +37,13 @@ export async function callAnthropic(
     body: JSON.stringify({
       model: ANTHROPIC_MODEL,
       max_tokens: maxTokens,
+      ...(jsonSchema
+        ? {
+            output_config: {
+              format: { type: "json_schema", schema: jsonSchema },
+            },
+          }
+        : {}),
       messages: [
         {
           role: "user",
@@ -208,6 +217,7 @@ export async function callConfiguredImageProvider(
       SCHOOL_MAIL_LIMITS.visionTokens,
       signal,
       [image],
+      IMAGE_EXTRACTION_JSON_SCHEMA,
     );
   if (serverEnv.GEMINI_API_KEY)
     return callGemini(
@@ -216,6 +226,7 @@ export async function callConfiguredImageProvider(
       SCHOOL_MAIL_LIMITS.visionTokens,
       signal,
       [image],
+      IMAGE_EXTRACTION_JSON_SCHEMA,
     );
   return null;
 }

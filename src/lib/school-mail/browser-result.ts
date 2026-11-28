@@ -26,7 +26,19 @@ export function browserSchoolMailResult(
     ...result,
     messages: result.messages.map(({ images: _images, ...mail }) => {
       void _images;
-      return { ...mail, body: "", imageText: "" };
+      return {
+        ...mail,
+        body: "",
+        imageText: "",
+        imageFacts: mail.imageFacts?.slice(0, 12),
+        imageNotes:
+          (mail.imageFacts?.length ?? 0) > 12
+            ? [
+                ...(mail.imageNotes ?? []),
+                "Additional image details were shortened in this source preview; review the original.",
+              ]
+            : mail.imageNotes,
+      };
     }),
   };
   const allowance = Math.floor(

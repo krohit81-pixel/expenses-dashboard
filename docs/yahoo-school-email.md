@@ -99,7 +99,7 @@ returning results to the browser and are not saved to the report database.
 
 Hosted image requests use HTTPS, validated public IPs pinned to the connection,
 exact hosts, bounded size/time, at most two redirects with every destination independently approved, no cookies, no authentication and
-no Referer. Unsupported image types, data URLs and CSS background images are
+no Referer. Unsupported image types and unresolved relative image URLs are
 flagged for original-email review. ManageBac discussion links are never opened.
 
 ## Daily schedule, reports and delivery
@@ -224,7 +224,7 @@ No paid-plan change, new infrastructure or provider authentication is needed.
 | Vision | 32 unique images; four concurrent; 100 seconds total; up to 30 seconds/call |
 | OCR output | 8,192 output tokens and 24,000 text characters per image |
 | Summary input | 12,000 body characters + 48,000 image-text characters per email |
-| Summary batches | Up to five emails and 192 KiB serialized UTF-8 per prompt; three concurrent |
+| Summary batches | Up to five emails and 256 KiB serialized UTF-8 per prompt; three concurrent |
 | Summarization | 60 seconds total, including the one validation retry |
 | Browser source preview | At most 3 MiB serialized JSON; no image bytes; explicit truncation warnings |
 | Delivery | 280-second overall soft deadline, with 15 seconds reserved before each new send |
@@ -256,3 +256,52 @@ and [Vercel function limits](https://vercel.com/docs/functions/limitations).
 Larger image workloads consume more AI calls/tokens; actual throughput depends
 on the existing model, quota and network performance. An unlimited backlog would
 need durable background processing, outside this capacity increase.
+
+
+## Image-reading quality review (v4.4.4)
+
+The review found incomplete image discovery, one-pass OCR with no detail
+recovery, discarded uncertainty notes and summaries compressed to three bullets.
+The existing mail accounts, AI provider selection, Telegram destination, schedule,
+report history and database remain in place.
+
+- Discover lazy-loaded `data-src`/`data-original`, the largest `srcset` candidate,
+  CSS/legacy backgrounds, bounded PNG/JPEG data images and percent-encoded CIDs. Image MIME parts marked attachment
+  are eligible only when explicitly referenced by the email HTML's CID. Attached
+  forwarded emails and documents remain excluded. CSS-sized and decoded tiny
+  tracking pixels are skipped; not every tracking resource is identifiable. Failed decodes and tracking pixels
+  still consume the shared byte budget, so they cannot bypass download limits.
+- Require structured JSON from Gemini and Anthropic for image transcription,
+  uncertainty notes and contextual verbatim quotes. Literal quotes are checked
+  against OCR text; this is **not proof that OCR matches the image perfectly**.
+- First read admitted originals, then selectively retry up to four difficult or
+  large images. A native Sharp pipeline corrects orientation and flattens
+  transparency, enlarges small tables (up to 2x), or creates four overlapping
+  sections covering large images. No generated/super-resolution detail is used.
+  Corrupt files, pixel counts, encoded bytes and native processing are bounded.
+- Retries share the existing 100-second vision budget, with at most 48 AI calls
+  total including originals. A malformed response gets one format retry.
+  Authentication/rate-limit failures stop new image calls. Some images may remain
+  unread at the budget; Atlas never calls an incomplete crop set complete.
+- Preserve uncertainty notes, group multiple transcriptions by image, and expose
+  per-image status and pass counts in Settings source inspection. Comparing
+  otherwise identical quoted numeric fields flags disagreements between passes.
+  This detects some conflicts, not all possible semantic/OCR errors.
+- Allow up to six summary bullets per email and preserve up to 12 grounded image
+  quotes/email (40/report) alongside the summary, with email/image citations.
+  Extra details and input truncation are disclosed. Identical summary quotes are
+  not repeated. Prompts remain bounded by serialized UTF-8 bytes; source preview
+  remains below the response ceiling. Raw image bytes are not persisted.
+
+Sharp 0.34.5, already installed transitively through Next.js, is now an explicit
+pinned dependency for deployment. These transforms are local; downloads still
+require exact approved HTTPS hosts with pinned public DNS and bounded redirects.
+The host allowlist is unchanged. The known CNS tracking hostname points to a
+mail-tracking CNAME; this alone does not prove all URLs there are decorative or
+authorize arbitrary redirect destinations.
+
+Image-only PDFs, other document attachments, authenticated ManageBac discussion
+pages and inaccessible image hosts still require separate support/access. No
+reader can restore text absent from a low-resolution original. An image-heavy
+backlog can require more processing than the current function budget; warnings
+remain visible and the reporting cutoff never silently skips failed preparation.

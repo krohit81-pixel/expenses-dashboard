@@ -43,6 +43,61 @@ function message(uid: number, address: string): FetchMessageObject {
   };
 }
 describe("image-bearing school emails", () => {
+  it("charges failed image decodes against the inbox byte budget", async () => {
+    const { client, create } = fixture();
+    const parts = Array.from({ length: 17 }, (_, i) => ({
+      type: "image/png",
+      part: String(i + 2),
+      id: `<bad${i}>`,
+    }));
+    client.fetchAll.mockResolvedValue([
+      {
+        ...message(2, "notice@school.test"),
+        bodyStructure: {
+          type: "multipart/related",
+          childNodes: [{ type: "text/html", part: "1" }, ...parts],
+        },
+      },
+    ]);
+    const invalid = Buffer.alloc(limits.imageBytes);
+    client.download.mockImplementation(async (_uid, part) => ({
+      meta: { charset: "utf-8" },
+      content: Readable.from([
+        part === "1"
+          ? Buffer.from(parts.map((_, i) => `<img src="cid:bad${i}">`).join(""))
+          : invalid,
+      ]),
+    }));
+    const result = await readSchoolMailbox(config, "read", create);
+    expect(result.messages[0].images).toHaveLength(0);
+    expect(result.messages[0].imageStatus).toBe("partial");
+    expect(client.download).toHaveBeenCalledTimes(17); // one body + sixteen four-MiB images
+  });
+  it("reads bounded PNG data images embedded directly in HTML without network access", async () => {
+    const { client, create } = fixture();
+    const png = Buffer.alloc(32);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
+    png.write("IHDR", 12);
+    png.writeUInt32BE(640, 16);
+    png.writeUInt32BE(240, 20);
+    client.fetchAll.mockResolvedValue([
+      {
+        ...message(2, "notice@school.test"),
+        bodyStructure: { type: "text/html", part: "1" },
+      },
+    ]);
+    client.download.mockResolvedValue({
+      meta: { charset: "utf-8" },
+      content: Readable.from([
+        Buffer.from(
+          `<img src="data:image/png;base64,${png.toString("base64")}">`,
+        ),
+      ]),
+    });
+    const result = await readSchoolMailbox(config, "read", create);
+    expect(result.messages[0].images).toHaveLength(1);
+    expect(client.download).toHaveBeenCalledTimes(1);
+  });
   it("reads ten images per email and enforces the shared 64-MiB inbox budget", async () => {
     const { client, create } = fixture();
     const parts = Array.from({ length: 10 }, (_, i) => ({

@@ -23,7 +23,7 @@ export const SCHOOL_MAIL_LIMITS = {
   reportBodyCharacters: 12_000,
   reportImageCharacters: 48_000,
   reportBatchEmails: 5,
-  reportBatchBytes: 192 * 1024,
+  reportBatchBytes: 256 * 1024,
   summaryMs: 60_000,
   browserResultBytes: 3 * 1024 * 1024,
   jobMs: 280_000,

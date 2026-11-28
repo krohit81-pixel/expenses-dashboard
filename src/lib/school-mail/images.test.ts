@@ -17,6 +17,59 @@ function png(width = 640, height = 240) {
   return bytes;
 }
 describe("school email visual content", () => {
+  it("finds high-resolution, lazy-loaded and CSS images without visiting links", () => {
+    expect(
+      imageReferences(
+        `<img src="small.png" srcset="https://images.school.test/small.png 320w, https://images.school.test/full.png 1600w"><img src="data:placeholder" data-src="cid:lazy"><td style="background-image:url('https://images.school.test/poster.png')"><a href="https://school.test/discussion">Read more</a>`,
+      ),
+    ).toEqual([
+      "https://images.school.test/full.png",
+      "cid:lazy",
+      "https://images.school.test/poster.png",
+    ]);
+  });
+  it("recognises CSS-sized tracking pixels and percent-encoded CID brackets", () => {
+    expect(
+      imageReferences(
+        '<img src="https://track.school.test/open" style="width:1px;height:1px;">',
+      ),
+    ).toEqual([]);
+    expect(normalizeCid("cid:%3Clesson%40school%3E")).toBe("lesson@school");
+  });
+  it("reads legacy and entity-quoted CSS backgrounds", () => {
+    expect(
+      imageReferences(
+        '<table background="https://images.school.test/a.png"><td style="background-image:url(&quot;https://images.school.test/b.png&quot;)">',
+      ),
+    ).toEqual([
+      "https://images.school.test/b.png",
+      "https://images.school.test/a.png",
+    ]);
+  });
+  it("reads attachment-labelled images only when explicitly referenced by inline CID, excluding forwarded mail", () => {
+    const included = {
+      type: "image/png",
+      part: "2",
+      id: "<lesson>",
+      disposition: "attachment",
+    };
+    const unrelated = {
+      type: "image/png",
+      part: "3",
+      id: "<private-photo>",
+      disposition: "attachment",
+    };
+    const root = {
+      type: "multipart/mixed",
+      childNodes: [
+        included,
+        unrelated,
+        { type: "message/rfc822", childNodes: [included] },
+      ],
+    };
+    expect(imageParts(root, new Set(["lesson"]))).toEqual([included]);
+    expect(imageParts(root)).toEqual([]);
+  });
   it("detects a ManageBac-style inline lesson image and skips a tracking pixel", () => {
     const html =
       '<p>New discussion</p><img src="cid:lesson%40school"><img width="1" height="1" src="https://tracking.test/open"><p>Click here to view full discussion</p>';

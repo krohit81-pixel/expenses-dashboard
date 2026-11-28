@@ -3,6 +3,9 @@ import { enrichImageText } from "./vision";
 import { buildReport, dailyWindow } from "./report";
 import type { SchoolEmail } from "./reader";
 import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
+import sharp from "sharp";
+import { validatedImage } from "./images";
+import { joinImageSections } from "./vision";
 const mail: SchoolEmail = {
   id: "1",
   address: "noreply@school.test",
@@ -16,6 +19,111 @@ const mail: SchoolEmail = {
   images: [{ mediaType: "image/png", data: "synthetic-image-bytes" }],
 };
 describe("image-aware lesson extraction", () => {
+  it("retains uncertainty notes and discards facts absent from the literal transcription", async () => {
+    const result = await enrichImageText([mail], async () =>
+      JSON.stringify({
+        status: "readable",
+        text: "Bring ID on 28 November.",
+        notes: ["The fee is blurred."],
+        facts: [
+          { kind: "action", text: "Bring ID on 28 November." },
+          { kind: "amount", text: "Pay Rs 500." },
+        ],
+      }),
+    );
+    expect(result[0].imageStatus).toBe("partial");
+    expect(result[0].imageNotes).toContain("The fee is blurred.");
+    expect(result[0].imageFacts).toEqual([
+      { kind: "action", text: "Bring ID on 28 November.", image: 1 },
+    ]);
+    expect(result[0].imageAudit?.[0].passes).toBe(1);
+  });
+  it("recovers bottom-of-poster requirements through overlapping sections", async () => {
+    const bytes = await sharp({
+      create: { width: 600, height: 3200, channels: 3, background: "white" },
+    })
+      .png()
+      .toBuffer();
+    const read = vi.fn().mockImplementation(async (prompt: string) => {
+      if (!prompt.includes("This is section"))
+        return JSON.stringify({
+          status: "partial",
+          text: "School cafeteria",
+          notes: ["Small text below is unreadable."],
+          facts: [],
+        });
+      const text = prompt.includes("section 4/4")
+        ? "Bring your school ID. No refund after enrolment."
+        : "School cafeteria";
+      return JSON.stringify({
+        status: "readable",
+        text,
+        notes: [],
+        facts: prompt.includes("section 4/4") ? [{ kind: "action", text }] : [],
+      });
+    });
+    const result = await enrichImageText(
+      [{ ...mail, images: [validatedImage(bytes)!] }],
+      read,
+    );
+    expect(result[0].imageText).toContain("No refund after enrolment.");
+    expect(result[0].imageStatus).toBe("complete");
+    expect(result[0].imageAudit?.[0].passes).toBe(5);
+    expect(result[0].imageFacts?.[0].text).toContain("school ID");
+  });
+  it("does not call an incompletely read set of sections complete", async () => {
+    const bytes = await sharp({
+      create: { width: 600, height: 3200, channels: 3, background: "white" },
+    })
+      .png()
+      .toBuffer();
+    const read = vi.fn().mockImplementation(async (prompt: string) =>
+      prompt.includes("section 2/4")
+        ? null
+        : JSON.stringify({
+            status: prompt.includes("This is section") ? "readable" : "partial",
+            text: "Some visible content",
+            notes: [],
+            facts: [],
+          }),
+    );
+    const result = await enrichImageText(
+      [{ ...mail, images: [validatedImage(bytes)!] }],
+      read,
+    );
+    expect(result[0].imageStatus).toBe("partial");
+    expect(result[0].imageNotes?.join(" ")).toContain(
+      "Section reading was incomplete",
+    );
+  });
+  it("repairs malformed JSON once and distinguishes rate limits from illegible images", async () => {
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce("not JSON")
+      .mockResolvedValueOnce(
+        '{"status":"readable","text":"Bring ID","notes":[],"facts":[]}',
+      );
+    const result = await enrichImageText([mail], read);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result[0].imageStatus).toBe("complete");
+    const rate = vi
+      .fn()
+      .mockRejectedValue(new Error("Gemini API returned 429: private detail"));
+    const failed = await enrichImageText([mail], rate);
+    expect(rate).toHaveBeenCalledTimes(1);
+    expect(failed[0].imageAudit?.[0].notes).toEqual([
+      "Image provider rate limit reached.",
+    ]);
+    expect(JSON.stringify(failed)).not.toContain("private detail");
+  });
+  it("removes only repeated adjacent overlap when joining sections", () => {
+    expect(
+      joinImageSections([
+        "English\nMath homework",
+        "Math homework\nScience\nEnglish",
+      ]),
+    ).toBe("English\nMath homework\nScience\nEnglish");
+  });
   it("accepts transcriptions beyond the former 12,000-character limit", async () => {
     const result = await enrichImageText([mail], async () =>
       JSON.stringify({
