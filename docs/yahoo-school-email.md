@@ -365,3 +365,26 @@ literal-grounded, linked to the source image and subject to existing caps. Refun
 ID and deadline topics rank above repeated wallet instructions. Roster notices
 continue through student-evidence filtering and never append unfiltered clauses.
 This cannot prove that OCR itself is accurate; incomplete source warnings remain.
+
+
+### v4.4.11 — suggested reminders in the daily report
+
+Dated parent actions and upcoming events can include a **Suggested reminders —
+not created** section in the shared report text. Telegram delivery and Atlas's
+saved report therefore show the same suggestions without a second AI call.
+Each suggestion cites its source email and copies a supported date/time from
+bounded body/image evidence. Date-only deadlines ask the parent to choose a
+notification time; no time, year or lead time is invented. Ambiguous numeric dates,
+missing years, unsupported dates/times and conflicting evidence are flagged for
+review. Historical dates and times already elapsed at the report-window end are
+excluded from upcoming suggestions; the original report bullets remain.
+
+Ahaana Kohli / Grade 8B checks apply before a student-specific suggestion is shown.
+A PTM reminder's evidence must stay within the validated row/heading evidence;
+a classmate's slot cannot supply her time. Exact duplicate title/date/time
+suggestions are consolidated within a report. Existing calendar entries are not
+queried or changed. To create a suggested reminder, send the existing Atlas bot a
+full “Remind me…” request with the action, date and preferred alert timing (a bare
+“yes” does not select a report item). This feature creates no reminders, events,
+tasks or notification jobs.
+No dependencies, environment variables, database migrations or schedule changes.
