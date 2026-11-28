@@ -68,9 +68,17 @@ export async function downloadRemoteImage(value: string, hosts: string[]) {
     throw new Error("Image address is not public");
   const address = addresses[0];
   return new Promise<ReturnType<typeof validatedImage>>((resolve, reject) => {
-    const deadline = setTimeout(() => {
-      req.destroy(new Error("Image timeout"));
-    }, 5000);
+    let settled = false;
+    function finish(
+      error: Error | null,
+      image: ReturnType<typeof validatedImage> = null,
+    ) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      if (error) reject(error);
+      else resolve(image);
+    }
     const req = request(
       url,
       {
@@ -89,8 +97,11 @@ export async function downloadRemoteImage(value: string, hosts: string[]) {
           ) ||
           Number(res.headers["content-length"] ?? 0) > MAX_IMAGE_BYTES
         ) {
+          // Reject before destroying the socket: already-closed requests need
+          // not emit another error event in response to destroy(error).
+          finish(new Error("Unsupported image response"));
           res.destroy();
-          req.destroy(new Error("Unsupported image response"));
+          req.destroy();
           return;
         }
         const chunks: Buffer[] = [];
@@ -98,16 +109,28 @@ export async function downloadRemoteImage(value: string, hosts: string[]) {
         res.on("data", (chunk: Buffer) => {
           size += chunk.length;
           if (size > MAX_IMAGE_BYTES) {
+            finish(new Error("Image size limit"));
             res.destroy();
-            req.destroy(new Error("Image size limit"));
+            req.destroy();
           } else chunks.push(chunk);
         });
-        res.on("error", reject);
-        res.on("end", () => resolve(validatedImage(Buffer.concat(chunks))));
+        res.once("error", (error) => finish(error));
+        res.once("aborted", () =>
+          finish(new Error("Image stream interrupted")),
+        );
+        res.once("end", () =>
+          finish(null, validatedImage(Buffer.concat(chunks))),
+        );
       },
     );
-    req.on("error", reject);
-    req.on("close", () => clearTimeout(deadline));
+    const deadline = setTimeout(() => {
+      finish(new Error("Image timeout"));
+      req.destroy();
+    }, 5000);
+    req.once("error", (error) => finish(error));
+    req.once("close", () =>
+      finish(new Error("Image connection closed before completion")),
+    );
     req.end();
   });
 }

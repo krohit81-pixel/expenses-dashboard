@@ -13,52 +13,62 @@ export async function enrichImageText(
   mails: SchoolEmail[],
   read: (prompt: string, image: EmailImage) => Promise<string | null>,
 ) {
-  const output: SchoolEmail[] = [];
-  const cache = new Map<string, Promise<z.infer<typeof extractionSchema>>>();
-  let calls = 0;
-  function extract(image: EmailImage) {
-    const key = createHash("sha256").update(image.data).digest("hex");
-    const cached = cache.get(key);
-    if (cached) return cached;
-    if (calls >= 6) throw new Error("Image reading budget reached");
-    calls++;
-    const pending = read(IMAGE_READING_PROMPT, image).then((raw) => {
-      if (!raw) throw new Error("No image reader");
-      return extractionSchema.parse(
-        JSON.parse(
-          raw
-            .trim()
-            .replace(/^```(?:json)?\s*/i, "")
-            .replace(/\s*```$/, ""),
-        ),
-      );
-    });
-    cache.set(key, pending);
-    return pending;
+  const key = (image: EmailImage) =>
+    createHash("sha256").update(image.data).digest("hex");
+  const unique = new Map<string, EmailImage>();
+  for (const mail of mails)
+    for (const image of mail.images ?? []) {
+      const hash = key(image);
+      if (unique.size < 6 && !unique.has(hash)) unique.set(hash, image);
+    }
+  const extracted = new Map<string, z.infer<typeof extractionSchema> | null>();
+  const jobs = [...unique.entries()];
+  // Bound concurrency by distinct image, not by email: repeated logos must not
+  // serialize unrelated lesson tables behind each other for several minutes.
+  for (let index = 0; index < jobs.length; index += 2) {
+    await Promise.all(
+      jobs.slice(index, index + 2).map(async ([hash, image]) => {
+        try {
+          const raw = await read(IMAGE_READING_PROMPT, image);
+          if (!raw) throw new Error("No image reader");
+          const result = extractionSchema.parse(
+            JSON.parse(
+              raw
+                .trim()
+                .replace(/^```(?:json)?\s*/i, "")
+                .replace(/\s*```$/, ""),
+            ),
+          );
+          extracted.set(hash, result);
+        } catch {
+          extracted.set(hash, null);
+        }
+      }),
+    );
   }
-  async function enrich(mail: SchoolEmail): Promise<SchoolEmail> {
+  return mails.map((mail): SchoolEmail => {
     const notes = [...(mail.imageNotes ?? [])];
     const text: string[] = [];
     let partial = notes.length > 0;
     for (const image of mail.images ?? []) {
-      try {
-        const result = await extract(image);
-        if (
-          result.status === "unreadable" ||
-          result.status === "partial" ||
-          (result.status === "readable" && !result.text.trim())
-        )
-          partial = true;
-        if (result.status !== "decorative" && result.text.trim())
-          text.push(result.text);
-        if (result.status === "unreadable" || result.status === "partial")
-          notes.push("Image text incomplete: check the original lesson table.");
-      } catch {
+      const result = extracted.get(key(image));
+      if (!result) {
         partial = true;
         notes.push(
           "An email image could not be read or exceeded the image-reading budget. Check the original email.",
         );
+        continue;
       }
+      if (
+        result.status === "unreadable" ||
+        result.status === "partial" ||
+        (result.status === "readable" && !result.text.trim())
+      )
+        partial = true;
+      if (result.status !== "decorative" && result.text.trim())
+        text.push(result.text);
+      if (result.status === "unreadable" || result.status === "partial")
+        notes.push("Image text incomplete: check the original lesson table.");
     }
     const safe = { ...mail };
     delete safe.images;
@@ -72,13 +82,5 @@ export async function enrichImageText(
           : mail.imageStatus,
       imageNotes: [...new Set(notes)],
     };
-  }
-  // Two messages at a time; six distinct images per request. Repeated school
-  // logos and duplicate copies share one extraction. No bytes leave the server
-  // response except to the configured vision provider; none are persisted.
-  for (let index = 0; index < mails.length; index += 2)
-    output.push(
-      ...(await Promise.all(mails.slice(index, index + 2).map(enrich))),
-    );
-  return output;
+  });
 }

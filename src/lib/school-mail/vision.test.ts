@@ -16,15 +16,13 @@ const mail: SchoolEmail = {
 };
 describe("image-aware lesson extraction", () => {
   it("preserves table rows separately from email boilerplate and removes image bytes from responses", async () => {
-    const read = vi
-      .fn()
-      .mockResolvedValue(
-        JSON.stringify({
-          status: "readable",
-          text: "English | Read chapter 4\nMath | Bring geometry kit on 30 November",
-          notes: [],
-        }),
-      );
+    const read = vi.fn().mockResolvedValue(
+      JSON.stringify({
+        status: "readable",
+        text: "English | Read chapter 4\nMath | Bring geometry kit on 30 November",
+        notes: [],
+      }),
+    );
     const result = await enrichImageText([mail], read);
     expect(result[0].body).toBe(mail.body);
     expect(result[0].imageText).toContain("English | Read chapter 4");
@@ -88,5 +86,34 @@ describe("image-aware lesson extraction", () => {
     expect(generate.mock.calls[0][0]).toContain("Math | Bring geometry kit");
     expect(report).toContain("incomplete text for #1");
     expect(report).toContain("Actions for parents");
+  });
+  it("does not serialize lesson images behind repeated logos", async () => {
+    let release!: (value: string) => void;
+    const first = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    const response = '{ "status":"decorative", "text":"", "notes":[] }';
+    const read = vi.fn().mockReturnValueOnce(first).mockResolvedValue(response);
+    const pending = enrichImageText(
+      [
+        {
+          ...mail,
+          images: [
+            { mediaType: "image/png", data: "logo" },
+            { mediaType: "image/png", data: "table" },
+          ],
+        },
+        {
+          ...mail,
+          id: "2",
+          images: [{ mediaType: "image/png", data: "logo" }],
+        },
+      ],
+      read,
+    );
+    const started = read.mock.calls.length;
+    release(response);
+    await pending;
+    expect(started).toBe(2);
   });
 });
