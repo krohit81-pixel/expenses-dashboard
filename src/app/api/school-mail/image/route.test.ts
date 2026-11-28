@@ -66,7 +66,7 @@ describe("private original school image", () => {
     expect((await GET(request())).status).toBe(401);
     expect(mock.read).not.toHaveBeenCalled();
   });
-  it.each([
+  const invalidSelectors: Record<string, string>[] = [
     { provider: "other" },
     { day: "bad" },
     { image: "11" },
@@ -74,10 +74,9 @@ describe("private original school image", () => {
     { image: "1.5" },
     { digest: "invalid" },
     { message: "" },
-  ])("rejects invalid selectors %j", async (params) => {
-    expect((await GET(request(params as Record<string, string>))).status).toBe(
-      400,
-    );
+  ];
+  it.each(invalidSelectors)("rejects invalid selectors %j", async (params) => {
+    expect((await GET(request(params))).status).toBe(400);
     expect(mock.read).not.toHaveBeenCalled();
   });
   it("returns bounded raster bytes privately, preserving the exact selection", async () => {
