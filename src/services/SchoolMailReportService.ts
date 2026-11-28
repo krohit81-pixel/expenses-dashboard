@@ -11,7 +11,7 @@ import {
 } from "@/lib/ai/providers";
 import { enrichImageText } from "@/lib/school-mail/vision";
 import { schoolMailAccounts } from "@/lib/school-mail/server";
-import { readSchoolMailbox } from "@/lib/school-mail/reader";
+import { readSchoolMailbox, SchoolMailError } from "@/lib/school-mail/reader";
 import {
   buildReport,
   dailyWindow,
@@ -29,35 +29,43 @@ export async function previewSchoolReport(window = dailyWindow()) {
   return (await generateSchoolPreview(window, false)).report;
 }
 export async function previewSchoolReportDate(day: string) {
-  return generateSchoolPreview(schoolDateWindow(day), true);
+  let window: ReportWindow;
+  try {
+    window = schoolDateWindow(day);
+  } catch {
+    throw new SchoolMailError(
+      "Choose a valid preview date within the last 30 days.",
+    );
+  }
+  return generateSchoolPreview(window, true);
 }
 async function generateSchoolPreview(
   window: ReportWindow,
   configuredOnly: boolean,
 ) {
   if (!hasAiProviderConfigured())
-    throw new Error(
+    throw new SchoolMailError(
       "Configure an Atlas LLM provider before generating the report.",
     );
   const accounts = schoolMailAccounts().filter(
     (a) => !configuredOnly || (a.email && a.password),
   );
   if (!accounts.length || accounts.some((a) => !a.email || !a.password))
-    throw new Error(
+    throw new SchoolMailError(
       "Configure both Gmail and Yahoo before generating the combined report.",
     );
   const results = await Promise.allSettled(
     accounts.map((a) => readSchoolMailbox(a, "read", undefined, window)),
   );
   if (results.some((r) => r.status === "rejected"))
-    throw new Error(
+    throw new SchoolMailError(
       "One or more mailboxes could not be read. Check credentials, folders and sender filters; no complete report was generated.",
     );
   const batches = results.map((r) =>
     r.status === "fulfilled" ? r.value : null,
   );
   if (batches.some((r) => !r || r.moreCandidates))
-    throw new Error(
+    throw new SchoolMailError(
       "There are more emails than the safe batch limit, or email dates are missing. Review the mailbox before generating a complete report.",
     );
   const messages = await enrichImageText(
@@ -66,7 +74,16 @@ async function generateSchoolPreview(
   );
   let report = await buildReport(messages, window, (prompt) =>
     callConfiguredProvider(prompt, 5000, AbortSignal.timeout(30000)),
-  );
+  ).catch((error: unknown) => {
+    const kind = error instanceof Error ? error.name : "unknown";
+    const status =
+      error instanceof Error
+        ? error.message.match(/returned (\d{3})/)?.[1]
+        : undefined;
+    throw new SchoolMailError(
+      `AI report generation failed (${status ? `HTTP ${status}` : kind}). No report was delivered; original messages are unchanged.`,
+    );
+  });
   const names = accounts.map((a) =>
     a.provider === "gmail" ? "Gmail" : "Yahoo",
   );
