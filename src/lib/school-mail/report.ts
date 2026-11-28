@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { SchoolEmail } from "./reader";
 import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
 import { groundedImageFacts, literalKey } from "./image-extraction";
+import { selectReportImageFacts } from "./report-image-facts";
 import {
   STUDENT_READING_POLICY,
   hasStudentClass,
@@ -313,13 +314,12 @@ export async function buildReport(
     const summaries = items
       .filter((item) => item.emailId === mail.emailId)
       .map((item) => literalKey(item.summary));
-    return facts
-      .filter(
+    return selectReportImageFacts(
+      facts.filter(
         (fact) =>
           !summaries.some((summary) => summary.includes(literalKey(fact.text))),
-      )
-      .slice(0, 12)
-      .map((fact) => ({ mail, fact }));
+      ),
+    ).map((fact) => ({ mail, fact }));
   });
   const quoted = quoteCandidates.slice(0, 40);
   if (quoted.length) {
