@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import {
+  hasStudentClass,
+  hasStudentName,
+  validStudentEvidence,
+  needsStudentSelection,
+} from "./student-profile";
+import {
+  buildReport,
+  combineEmails,
+  dailyWindow,
+  parseReportItems,
+} from "./report";
+import { IMAGE_READING_PROMPT } from "./vision";
+import type { SchoolEmail } from "./reader";
+const row = "Ahaana Kohli | Grade 8B | 10:30 am | Room 12";
+const other = "Riya Sharma | Grade 8B | 10:00 am | Room 12";
+const general = "All parents should bring the school ID.";
+const mail: SchoolEmail = {
+  id: "ptm",
+  address: "school@example.test",
+  sender: "School",
+  subject: "Parent-teacher meeting slots",
+  receivedAt: null,
+  unread: true,
+  bodyStatus: "complete",
+  body: `${general}\nStudent name | Class | Time | Venue\n${other}\n${row}`,
+  imageText: other,
+  imageFacts: [{ kind: "event", text: other }],
+};
+const window = dailyWindow(new Date("2026-11-28T00:00:00Z"));
+const item = {
+  emailId: 1,
+  category: "Actions for parents",
+  summary: "Ahaana Kohli, Grade 8B: PTM at 10:30 am, Room 12.",
+  audience: "student",
+  evidence: row,
+};
+const parse = (value: object, source = mail) =>
+  parseReportItems(
+    JSON.stringify({ items: [value] }),
+    combineEmails([source]),
+  )[0];
+describe("Ahaana school-mail preference", () => {
+  it.each(["Grade 8B", "Class 8 B", "Class VIII-B", "Homeroom (8) B"])(
+    "recognizes %s",
+    (text) => expect(hasStudentClass(text)).toBe(true),
+  );
+  it.each(["Grade 8A", "Grade 18B", "Class 7B"])("rejects %s", (text) =>
+    expect(hasStudentClass(text)).toBe(false),
+  );
+  it("requires her full name rather than another Ahaana or a name substring", () => {
+    expect(hasStudentName("Ahaana Mehta")).toBe(false);
+    expect(hasStudentName("Ahaana Kohlison")).toBe(false);
+    expect(hasStudentName("AHAANA  KOHLI")).toBe(true);
+  });
+  it("keeps her exact matching row and retains general instructions separately", async () => {
+    const result = await buildReport([mail], window, async (prompt) => {
+      expect(prompt).toContain("Ahaana Kohli, Grade 8B");
+      expect(prompt).toContain('"studentSelectionRequired":true');
+      return JSON.stringify({
+        items: [
+          item,
+          {
+            ...item,
+            audience: "schoolwide",
+            evidence: general,
+            summary: general,
+          },
+        ],
+      });
+    });
+    expect(result).toContain("10:30 am");
+    expect(result).toContain(general);
+    expect(result).not.toContain("Riya Sharma");
+    expect(result).not.toContain("10:00 am");
+  });
+  it.each([
+    { ...item, evidence: other },
+    { ...item, evidence: "Ahaana Kohli | Grade 8A | 10:30 am" },
+    { ...item, evidence: "Ahaana Kohli | 10:30 am" },
+    { ...item, evidence: "Ahaana Kohli | Grade 8B | 11:30 am" },
+    { emailId: 1, category: "Upcoming events", summary: "PTM at 10:00 am" },
+    { ...item, audience: "review", evidence: "" },
+  ])(
+    "flags unsupported or missing identity evidence instead of publishing a slot",
+    (value) => {
+      expect(parse(value).summary).toContain("need checking");
+      expect(parse(value).summary).not.toContain("10:00");
+    },
+  );
+  it("flags a conflicting class even when evidence also contains 8B", () => {
+    const evidence = "Grade 8B\nAhaana Kohli | Class 8A | 10:30 am";
+    expect(validStudentEvidence(evidence, evidence)).toBe(false);
+  });
+  it("recognizes roster column headings and rejects conflicting Roman/homeroom classes", () => {
+    expect(needsStudentSelection("Name | Grade | Time")).toBe(true);
+    for (const className of ["Class IX-A", "Homeroom (8) A"]) {
+      const evidence = `Grade 8B\nAhaana Kohli | ${className} | 10:30 am`;
+      expect(validStudentEvidence(evidence, evidence)).toBe(false);
+    }
+  });
+  it("flags duplicate matching rows with different slots", () => {
+    const source = {
+      ...mail,
+      body: `${row}\nAhaana Kohli | Grade 8B | 11:30 am | Room 12`,
+    };
+    expect(parse(item, source).summary).toContain("need checking");
+  });
+  it("accepts 8B classwide instructions without attributing an individual slot", () => {
+    const evidence = "Grade 8B parents should bring notebooks.";
+    expect(
+      parse(
+        { ...item, audience: "class", evidence, summary: evidence },
+        { ...mail, body: evidence },
+      ).summary,
+    ).toBe(evidence);
+  });
+  it("does not drop general school news", async () => {
+    const schoolwide = {
+      ...mail,
+      subject: "School achievements",
+      body: "The school won an award.",
+      imageText: undefined,
+      imageFacts: undefined,
+    };
+    expect(needsStudentSelection(schoolwide.body)).toBe(false);
+    const result = await buildReport([schoolwide], window, async () =>
+      JSON.stringify({
+        items: [
+          {
+            emailId: 1,
+            category: "General notifications",
+            summary: schoolwide.body,
+          },
+        ],
+      }),
+    );
+    expect(result).toContain(schoolwide.body);
+  });
+  it("also applies the preference to primary and recovered image readings", () => {
+    expect(IMAGE_READING_PROMPT).toContain("Ahaana Kohli, Grade 8B");
+    expect(IMAGE_READING_PROMPT).toContain("do not guess its identity");
+  });
+});
