@@ -354,3 +354,14 @@ School reports use an 8192-token output budget and a 1024-token thinking budget 
 Gemini 2.5 Flash. Other configured Gemini models receive no unsupported thinking
 setting; image OCR and other callers retain their existing model settings. No
 credentials, environment variables, database migration or schedule changes.
+
+
+### v4.4.10 — literal policy-clause backstop
+
+The report and source audit also retain bounded verbatim OCR clauses containing
+mandatory requirements, ID cards, deadlines, consent and non-refund/eligibility
+conditions, even if the model omitted them from its optional facts. Quotes remain
+literal-grounded, linked to the source image and subject to existing caps. Refund,
+ID and deadline topics rank above repeated wallet instructions. Roster notices
+continue through student-evidence filtering and never append unfiltered clauses.
+This cannot prove that OCR itself is accurate; incomplete source warnings remain.

@@ -3,7 +3,10 @@ import { z } from "zod";
 import type { SchoolEmail } from "./reader";
 import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
 import { groundedImageFacts, literalKey } from "./image-extraction";
-import { selectReportImageFacts } from "./report-image-facts";
+import {
+  selectReportImageFacts,
+  literalPolicyFacts,
+} from "./report-image-facts";
 import {
   STUDENT_READING_POLICY,
   hasStudentClass,
@@ -341,10 +344,10 @@ export async function buildReport(
       )
     )
       return [];
-    const facts = groundedImageFacts(
-      mail.imageText ?? "",
-      mail.imageFacts ?? [],
-    );
+    const facts = groundedImageFacts(mail.imageText ?? "", [
+      ...(mail.imageFacts ?? []),
+      ...literalPolicyFacts(mail.imageText ?? ""),
+    ]);
     const summaries = items
       .filter((item) => item.emailId === mail.emailId)
       .map((item) => literalKey(item.summary));
