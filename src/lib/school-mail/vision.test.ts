@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { enrichImageText } from "./vision";
 import { buildReport, dailyWindow } from "./report";
 import type { SchoolEmail } from "./reader";
+import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
 const mail: SchoolEmail = {
   id: "1",
   address: "noreply@school.test",
@@ -15,6 +16,63 @@ const mail: SchoolEmail = {
   images: [{ mediaType: "image/png", data: "synthetic-image-bytes" }],
 };
 describe("image-aware lesson extraction", () => {
+  it("accepts transcriptions beyond the former 12,000-character limit", async () => {
+    const result = await enrichImageText([mail], async () =>
+      JSON.stringify({
+        status: "readable",
+        text: "t".repeat(limits.imageTextCharacters),
+        notes: [],
+      }),
+    );
+    expect(result[0].imageText).toHaveLength(limits.imageTextCharacters);
+    expect(result[0].imageStatus).toBe("complete");
+  });
+  it("prioritizes parent-action subjects when the distinct-image ceiling is reached", async () => {
+    const read = vi
+      .fn()
+      .mockResolvedValue('{"status":"readable","text":"text","notes":[]}');
+    const notifications = Array.from(
+      { length: limits.visionImages },
+      (_, i) => ({
+        ...mail,
+        id: String(i),
+        subject: "School achievements",
+        images: [{ mediaType: "image/png" as const, data: "notification" + i }],
+      }),
+    );
+    await enrichImageText(
+      [
+        ...notifications,
+        {
+          ...mail,
+          subject: "Action required: consent",
+          images: [{ mediaType: "image/png", data: "action" }],
+        },
+      ],
+      read,
+    );
+    expect(read.mock.calls[0][1].data).toBe("action");
+    expect(read).toHaveBeenCalledTimes(limits.visionImages);
+  });
+  it("ends stalled image calls at the aggregate budget and marks unread content", async () => {
+    vi.useFakeTimers();
+    try {
+      const read = vi.fn().mockImplementation(() => new Promise(() => {}));
+      const images = Array.from({ length: limits.visionImages }, (_, i) => ({
+        ...mail,
+        id: String(i),
+        images: [{ mediaType: "image/png" as const, data: String(i) }],
+      }));
+      const resultPromise = enrichImageText(images, read);
+      await vi.advanceTimersByTimeAsync(limits.visionMs);
+      const result = await resultPromise;
+      expect(read).toHaveBeenCalledTimes(16);
+      expect(result.every((m) => m.imageStatus === "partial")).toBe(true);
+      expect(read.mock.calls[0][2].aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("preserves table rows separately from email boilerplate and removes image bytes from responses", async () => {
     const read = vi.fn().mockResolvedValue(
       JSON.stringify({
@@ -62,14 +120,14 @@ describe("image-aware lesson extraction", () => {
       .mockResolvedValue(
         '{"status":"readable","text":"Legible text","notes":[]}',
       );
-    const mails = Array.from({ length: 8 }, (_, i) => ({
+    const mails = Array.from({ length: limits.visionImages + 2 }, (_, i) => ({
       ...mail,
       id: String(i),
       images: [{ mediaType: "image/png" as const, data: String(i) }],
     }));
     const result = await enrichImageText(mails, read);
-    expect(read).toHaveBeenCalledTimes(6);
-    expect(result[7].imageStatus).toBe("partial");
+    expect(read).toHaveBeenCalledTimes(limits.visionImages);
+    expect(result[limits.visionImages + 1].imageStatus).toBe("partial");
   });
   it("passes extracted table content into the report and flags unreviewed visuals", async () => {
     const enriched = await enrichImageText(

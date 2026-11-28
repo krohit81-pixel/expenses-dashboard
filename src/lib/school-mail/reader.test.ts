@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import type { ImapFlow, FetchMessageObject } from "imapflow";
 import { describe, expect, it, vi } from "vitest";
 import { readSchoolMailbox } from "./reader";
+import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
 const config = {
   email: "parent@yahoo.com",
   password: "app password",
@@ -42,6 +43,83 @@ function message(uid: number, address: string): FetchMessageObject {
   };
 }
 describe("image-bearing school emails", () => {
+  it("reads ten images per email and enforces the shared 64-MiB inbox budget", async () => {
+    const { client, create } = fixture();
+    const parts = Array.from({ length: 10 }, (_, i) => ({
+      type: "image/png",
+      part: String(i + 2),
+      id: `<image${i}>`,
+      size: limits.imageBytes,
+    }));
+    client.fetchAll.mockResolvedValue(
+      [1, 2].map((uid) => ({
+        ...message(uid, "notice@school.test"),
+        bodyStructure: {
+          type: "multipart/related",
+          childNodes: [{ type: "text/html", part: "1" }, ...parts],
+        },
+      })),
+    );
+    const png = Buffer.alloc(limits.imageBytes);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
+    png.write("IHDR", 12);
+    png.writeUInt32BE(640, 16);
+    png.writeUInt32BE(240, 20);
+    client.download.mockImplementation(async (_uid, part) => ({
+      meta: { charset: "utf-8" },
+      content: Readable.from([
+        part === "1"
+          ? Buffer.from(
+              parts.map((_, i) => `<img src="cid:image${i}">`).join(""),
+            )
+          : png,
+      ]),
+    }));
+    const result = await readSchoolMailbox(config, "read", create);
+    expect(result.messages.map((m) => m.images?.length)).toEqual([10, 6]);
+    expect(result.messages[1].imageStatus).toBe("partial");
+    expect(result.messages[1].imageNotes?.join(" ")).toContain("limit reached");
+    const total = result.messages
+      .flatMap((m) => m.images ?? [])
+      .reduce((n, i) => n + Buffer.byteLength(i.data, "base64"), 0);
+    expect(total).toBe(limits.imageBytesPerMailbox);
+  });
+  it("flags excess image references without downloading beyond ten per email", async () => {
+    const { client, create } = fixture();
+    const parts = Array.from({ length: 11 }, (_, i) => ({
+      type: "image/png",
+      part: String(i + 2),
+      id: `<image${i}>`,
+    }));
+    client.fetchAll.mockResolvedValue([
+      {
+        ...message(2, "notice@school.test"),
+        bodyStructure: {
+          type: "multipart/related",
+          childNodes: [{ type: "text/html", part: "1" }, ...parts],
+        },
+      },
+    ]);
+    const png = Buffer.alloc(32);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
+    png.write("IHDR", 12);
+    png.writeUInt32BE(640, 16);
+    png.writeUInt32BE(240, 20);
+    client.download.mockImplementation(async (_uid, part) => ({
+      meta: { charset: "utf-8" },
+      content: Readable.from([
+        part === "1"
+          ? Buffer.from(
+              parts.map((_, i) => `<img src="cid:image${i}">`).join(""),
+            )
+          : png,
+      ]),
+    }));
+    const result = await readSchoolMailbox(config, "read", create);
+    expect(result.messages[0].images).toHaveLength(10);
+    expect(result.messages[0].imageStatus).toBe("partial");
+    expect(client.download).toHaveBeenCalledTimes(11);
+  });
   it("reads a CID lesson table from the HTML alternative using the same read-only mailbox", async () => {
     const { client, create } = fixture();
     client.fetchAll.mockResolvedValue([
@@ -57,12 +135,18 @@ describe("image-bearing school emails", () => {
                 { type: "text/html", part: "1.2" },
               ],
             },
-            { type: "image/png", id: "<lesson@school>", part: "2" },
+            {
+              type: "image/png",
+              id: "<lesson@school>",
+              part: "2",
+              encoding: "base64",
+              size: 6 * 1024 * 1024,
+            },
           ],
         },
       },
     ]);
-    const png = Buffer.alloc(32);
+    const png = Buffer.alloc(limits.imageBytes);
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
     png.write("IHDR", 12);
     png.writeUInt32BE(640, 16);
@@ -82,7 +166,7 @@ describe("image-bearing school emails", () => {
     expect(result.messages[0].imageStatus).toBe("pending");
     expect(client.download).toHaveBeenCalledWith("2", "2", {
       uid: true,
-      maxBytes: 1048577,
+      maxBytes: limits.imageBytes + 1,
     });
     expect(client.getMailboxLock).toHaveBeenCalledWith("INBOX", {
       readOnly: true,
@@ -194,7 +278,7 @@ describe("read-only Yahoo mailbox", () => {
     ]);
     expect(client.download).toHaveBeenCalledExactlyOnceWith("2", "1", {
       uid: true,
-      maxBytes: 32768,
+      maxBytes: limits.bodyBytes,
     });
     expect(client.fetchAll.mock.invocationCallOrder[0]).toBeLessThan(
       client.download.mock.invocationCallOrder[0],
@@ -238,7 +322,7 @@ describe("read-only Yahoo mailbox", () => {
     const { client, create } = fixture();
     client.download.mockResolvedValue({
       meta: { charset: "utf-8" },
-      content: Readable.from([Buffer.alloc(32768, 65)]),
+      content: Readable.from([Buffer.alloc(limits.bodyBytes, 65)]),
     });
     expect(
       (await readSchoolMailbox(config, "read", create)).messages[0].bodyStatus,

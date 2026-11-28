@@ -51,6 +51,20 @@ function setup() {
   };
 }
 describe("durable daily report delivery", () => {
+  it("pauses between confirmed parts and resumes without repeating them", async () => {
+    const { deps, get } = setup();
+    deps.prepare.mockResolvedValue("x".repeat(4000));
+    const pause = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const run = { ...deps, shouldPause: pause };
+    expect((await runReportJob(run, now)).status).toBe("paused");
+    expect(get().status).toBe("ready");
+    expect(get().sent_parts).toBe(1);
+    expect(deps.send).toHaveBeenCalledTimes(1);
+    pause.mockReturnValue(false);
+    expect((await runReportJob(run, now)).status).toBe("sent");
+    expect(deps.send).toHaveBeenCalledTimes(3);
+    expect(deps.prepare).toHaveBeenCalledTimes(1);
+  });
   it("prepares, claims, confirms and does not resend repeated cron events", async () => {
     const { deps, get } = setup();
     expect((await runReportJob(deps, now)).status).toBe("sent");

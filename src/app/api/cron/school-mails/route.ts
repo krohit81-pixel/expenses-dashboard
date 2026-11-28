@@ -9,7 +9,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   try {
     const result = await runSchoolMailReport();
-    const failed = ["failed", "uncertain", "blocked"].includes(result.status);
+    const failed = ["failed", "uncertain", "blocked", "paused"].includes(
+      result.status,
+    );
     return NextResponse.json(result, { status: failed ? 503 : 200 });
   } catch {
     return NextResponse.json(

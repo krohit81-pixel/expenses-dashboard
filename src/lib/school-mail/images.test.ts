@@ -56,6 +56,13 @@ describe("school email visual content", () => {
     expect(validatedImage(png(9000, 9000))).toBeNull();
     expect(validatedImage(Buffer.alloc(MAX_IMAGE_BYTES + 1))).toBeNull();
   });
+  it("accepts a four-MiB image and 32-megapixel dimensions at the configured boundary", () => {
+    const bytes = Buffer.alloc(4 * 1024 * 1024);
+    png(8000, 4000).copy(bytes);
+    expect(validatedImage(bytes)?.mediaType).toBe("image/png");
+    expect(validatedImage(Buffer.concat([bytes, Buffer.from([0])]))).toBeNull();
+    expect(validatedImage(png(8000, 4001))).toBeNull();
+  });
   it("requires an exact approved HTTPS host without credentials or alternate ports", () => {
     expect(
       approvedImageUrl("https://images.school.test/table.png", [

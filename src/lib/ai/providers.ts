@@ -1,5 +1,6 @@
 import "server-only";
 import type { EmailImage } from "@/lib/school-mail/images";
+import { SCHOOL_MAIL_LIMITS } from "@/lib/school-mail/limits";
 
 import { serverEnv } from "@/lib/env/server";
 
@@ -198,13 +199,23 @@ export async function callConfiguredProvider(
 export async function callConfiguredImageProvider(
   prompt: string,
   image: EmailImage,
+  signal = AbortSignal.timeout(SCHOOL_MAIL_LIMITS.visionCallMs),
 ): Promise<string | null> {
-  const signal = AbortSignal.timeout(30000);
   if (serverEnv.ANTHROPIC_API_KEY)
-    return callAnthropic(serverEnv.ANTHROPIC_API_KEY, prompt, 5000, signal, [
-      image,
-    ]);
+    return callAnthropic(
+      serverEnv.ANTHROPIC_API_KEY,
+      prompt,
+      SCHOOL_MAIL_LIMITS.visionTokens,
+      signal,
+      [image],
+    );
   if (serverEnv.GEMINI_API_KEY)
-    return callGemini(serverEnv.GEMINI_API_KEY, prompt, 5000, signal, [image]);
+    return callGemini(
+      serverEnv.GEMINI_API_KEY,
+      prompt,
+      SCHOOL_MAIL_LIMITS.visionTokens,
+      signal,
+      [image],
+    );
   return null;
 }

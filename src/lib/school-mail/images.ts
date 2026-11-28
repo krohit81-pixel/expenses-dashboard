@@ -1,9 +1,10 @@
 import type { MessageStructureObject } from "imapflow";
+import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
 export interface EmailImage {
   mediaType: "image/png" | "image/jpeg";
   data: string;
 }
-export const MAX_IMAGE_BYTES = 1024 * 1024;
+export const MAX_IMAGE_BYTES = limits.imageBytes;
 export function htmlBody(
   node: MessageStructureObject | undefined,
 ): MessageStructureObject | undefined {
@@ -103,9 +104,9 @@ export function validatedImage(bytes: Buffer): EmailImage | null {
   if (
     width <= 0 ||
     height <= 0 ||
-    width * height > 16000000 ||
-    width > 8000 ||
-    height > 8000
+    width * height > limits.imagePixels ||
+    width > limits.imageDimension ||
+    height > limits.imageDimension
   )
     return null;
   return { mediaType, data: bytes.toString("base64") };
