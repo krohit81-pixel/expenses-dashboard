@@ -70,6 +70,11 @@ export default async function SchoolEmailPage() {
         flagged. Document attachments are not read; calendar events are not
         created.
       </p>
+      <p className="text-sm text-ink-faint">
+        PNG/JPEG images: up to 4 MiB each, 10 per email and 32 distinct images
+        per report. Content that exceeds the size or processing-time budget is
+        flagged for review in the original email.
+      </p>
       <SchoolMailConnection
         configured={settings.accounts.some((a) => a.configured)}
         reportConfigured={settings.accounts

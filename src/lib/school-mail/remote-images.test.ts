@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({ lookup: vi.fn(), request: vi.fn() }));
 vi.mock("node:dns/promises", () => ({ lookup: mocks.lookup }));
 vi.mock("node:https", () => ({ request: mocks.request }));
 import { downloadRemoteImage } from "./remote-images";
+import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
 function transport(status = 200, bytes = Buffer.alloc(32), type = "image/png") {
   let options: Record<string, unknown> = {};
   mocks.request.mockImplementation((_url, opts, onResponse) => {
@@ -39,6 +40,43 @@ describe("approved remote image transport", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.lookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
+  });
+  it("accepts four-MiB streamed images and stops oversized streams or remaining byte-budget overflows", async () => {
+    const png = Buffer.alloc(limits.imageBytes);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
+    png.write("IHDR", 12);
+    png.writeUInt32BE(640, 16);
+    png.writeUInt32BE(240, 20);
+    transport(200, png);
+    expect(
+      await downloadRemoteImage("https://images.school.test/a.png", [
+        "images.school.test",
+      ]),
+    ).not.toBeNull();
+    transport(200, Buffer.concat([png, Buffer.from([0])]));
+    await expect(
+      downloadRemoteImage("https://images.school.test/a.png", [
+        "images.school.test",
+      ]),
+    ).rejects.toThrow("size limit");
+    transport(200, png);
+    await expect(
+      downloadRemoteImage(
+        "https://images.school.test/a.png",
+        ["images.school.test"],
+        { maxBytes: 1024 },
+      ),
+    ).rejects.toThrow("size limit");
+  });
+  it("does not start network calls after the caller's image deadline", async () => {
+    await expect(
+      downloadRemoteImage(
+        "https://images.school.test/a.png",
+        ["images.school.test"],
+        { deadlineAt: Date.now() - 1 },
+      ),
+    ).rejects.toThrow("budget reached");
+    expect(mocks.request).not.toHaveBeenCalled();
   });
   it("pins the validated public DNS address and sends no browser/session credentials", async () => {
     const png = Buffer.alloc(32);

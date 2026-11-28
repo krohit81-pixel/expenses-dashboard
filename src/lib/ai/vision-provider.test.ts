@@ -14,18 +14,16 @@ afterEach(() => {
 });
 describe("configured image provider", () => {
   it("sends inline image bytes to the existing Gemini provider", async () => {
-    const mock = vi
-      .fn()
-      .mockResolvedValue(
-        Response.json({
-          candidates: [
-            {
-              finishReason: "STOP",
-              content: { parts: [{ text: '{"status":"readable"}' }] },
-            },
-          ],
-        }),
-      );
+    const mock = vi.fn().mockResolvedValue(
+      Response.json({
+        candidates: [
+          {
+            finishReason: "STOP",
+            content: { parts: [{ text: '{"status":"readable"}' }] },
+          },
+        ],
+      }),
+    );
     vi.stubGlobal("fetch", mock);
     expect(await callConfiguredImageProvider("Read table", image)).toBe(
       '{"status":"readable"}',
@@ -34,17 +32,16 @@ describe("configured image provider", () => {
     expect(body.contents[0].parts).toContainEqual({
       inlineData: { mimeType: "image/png", data: "synthetic-base64" },
     });
+    expect(body.generationConfig.maxOutputTokens).toBe(8192);
   });
   it("sends image blocks to Anthropic when it is the configured provider", async () => {
     env.ANTHROPIC_API_KEY = "test-anthropic";
-    const mock = vi
-      .fn()
-      .mockResolvedValue(
-        Response.json({
-          stop_reason: "end_turn",
-          content: [{ type: "text", text: "result" }],
-        }),
-      );
+    const mock = vi.fn().mockResolvedValue(
+      Response.json({
+        stop_reason: "end_turn",
+        content: [{ type: "text", text: "result" }],
+      }),
+    );
     vi.stubGlobal("fetch", mock);
     expect(await callConfiguredImageProvider("Read table", image)).toBe(
       "result",
@@ -63,18 +60,16 @@ describe("configured image provider", () => {
   it("does not treat token-truncated image output as a successful extraction", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          Response.json({
-            candidates: [
-              {
-                finishReason: "MAX_TOKENS",
-                content: { parts: [{ text: "incomplete" }] },
-              },
-            ],
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        Response.json({
+          candidates: [
+            {
+              finishReason: "MAX_TOKENS",
+              content: { parts: [{ text: "incomplete" }] },
+            },
+          ],
+        }),
+      ),
     );
     expect(await callConfiguredImageProvider("Read table", image)).toBeNull();
   });

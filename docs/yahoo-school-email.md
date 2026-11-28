@@ -62,7 +62,7 @@ the Atlas implementation limits its operations to reading.
 
 Manual reads: up to 20 results per inbox from the last 30 days, with explicit
 more-results warnings. Daily reports: at most 500 metadata candidates and 50
-matched bodies per inbox, up to 32 KiB per body. Crossing these safe limits or
+matched bodies per inbox, up to 128 KiB per body. Crossing these safe limits or
 missing receipt dates fails the report rather than silently advancing history.
 Partial bodies remain explicitly flagged; document attachments are never summarized.
 
@@ -86,9 +86,13 @@ source warnings remain for blocked, unsupported, oversized or low-resolution
 images. Vision is probabilistic: compare a real original lesson image against
 the extraction before enabling daily delivery. No provider image URL fetch is used.
 
-Image safeguards: maximum 1 MiB and 16 megapixels per PNG/JPEG; at most three
-images per message, 12 image attempts and 8 MiB per mailbox read; at most six
-distinct vision extractions per request, two distinct images processed concurrently.
+Image capacity: maximum **4 MiB** and **32 megapixels**, with neither dimension
+above 8000 pixels, per PNG/JPEG. Up to **10 images per email**, 30 inspected
+references, **100 image attempts and 64 MiB per inbox**. Up to **32 distinct
+vision extractions per report**, four at a time. Subjects suggesting parent
+actions, reminders, exams or lessons are considered before general notifications
+when allocating the vision budget. This is an ordering heuristic, not an AI
+classification or a guarantee that every parent action can be read.
 Repeated copies/logos reuse one extraction within the request. Blocked/excess
 images are flagged, not silently omitted. Base64 image bytes are removed before
 returning results to the browser and are not saved to the report database.
@@ -203,3 +207,52 @@ are not deleted. The page remains behind the existing Atlas access gate.
 Set production `SCHOOL_MAIL_REPORT_PROVIDERS=gmail;yahoo` to read both inboxes;
 each requires its own configured app password. A failed mailbox blocks a report
 rather than silently presenting one inbox as a complete combined report.
+
+
+## Capacity review (v4.4.3)
+
+Limits live in `src/lib/school-mail/limits.ts`. The capacities above are practical
+ceilings for Atlas's **existing 300-second job**, not a claim that every maximum
+can be reached simultaneously or that provider rate limits have been removed.
+No paid-plan change, new infrastructure or provider authentication is needed.
+
+| Stage | Capacity / budget |
+| --- | --- |
+| Email body download | 128 KiB per email (previously 32 KiB) |
+| Remote image | 4 MiB; 10 seconds shared across DNS/redirects/download |
+| Inbox read | 80 seconds; images stop starting after 70 seconds |
+| Vision | 32 unique images; four concurrent; 100 seconds total; up to 30 seconds/call |
+| OCR output | 8,192 output tokens and 24,000 text characters per image |
+| Summary input | 12,000 body characters + 48,000 image-text characters per email |
+| Summary batches | Up to five emails and 192 KiB serialized UTF-8 per prompt; three concurrent |
+| Summarization | 60 seconds total, including the one validation retry |
+| Browser source preview | At most 3 MiB serialized JSON; no image bytes; explicit truncation warnings |
+| Delivery | 280-second overall soft deadline, with 15 seconds reserved before each new send |
+
+The existing 20-message manual read, 50-message daily read per inbox and
+500-candidate daily metadata bounds remain: increasing all counts together
+would exceed the current runtime rather than improve completeness. Daily report
+preparation fails without advancing its cutoff if either mailbox or a required
+summary cannot be completed. Oversized, unreadable, blocked, timed-out or
+budget-exhausted images remain flagged. Report input truncation remains flagged;
+source text shortened only for browser display does not shorten daily LLM input.
+
+If delivery reaches its time budget, Atlas pauses **between confirmed parts**,
+saves `ready` plus confirmed progress and exposes a paused status. The next
+invocation resumes remaining parts; it does not repeat confirmed parts or advance
+the last successful cutoff prematurely. A cron response of 503 exposes the pause;
+this does not assume that Vercel will automatically retry. The next scheduled run
+or an explicit manual invocation can resume. Unknown send outcomes still require
+review and are never blindly retried.
+
+The 4 MiB image cap applies to server-side mail/HTTPS downloads and outgoing AI
+requests. Base64 adds about one third, so one full image is about 5.34 MiB on the
+wire; image bytes are never posted through the browser action or sent back to
+it. This avoids confusing the image limit with Vercel's 4.5 MB request/response
+limit. The cross-provider image bounds were checked against the official
+[Gemini image guide](https://ai.google.dev/gemini-api/docs/image-understanding),
+[Claude vision guide](https://platform.claude.com/docs/en/build-with-claude/vision)
+and [Vercel function limits](https://vercel.com/docs/functions/limitations).
+Larger image workloads consume more AI calls/tokens; actual throughput depends
+on the existing model, quota and network performance. An unlimited backlog would
+need durable background processing, outside this capacity increase.

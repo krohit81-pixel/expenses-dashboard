@@ -1,4 +1,5 @@
 import "server-only";
+import { browserSchoolMailResult } from "./browser-result";
 import { reportProviders } from "./report-providers";
 import { enrichImageText } from "./vision";
 import { callConfiguredImageProvider } from "@/lib/ai/providers";
@@ -60,12 +61,12 @@ export async function checkSchoolMail(
       ),
     })),
   );
-  return {
+  return browserSchoolMailResult({
     checkedAt: new Date().toISOString(),
     messages: await enrichImageText(
       results.flatMap((r) => r.result.messages),
       callConfiguredImageProvider,
     ),
     moreCandidates: results.some((r) => r.result.moreCandidates),
-  };
+  });
 }

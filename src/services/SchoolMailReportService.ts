@@ -1,4 +1,6 @@
 import "server-only";
+import { SCHOOL_MAIL_LIMITS as limits } from "@/lib/school-mail/limits";
+import { browserSchoolMailResult } from "@/lib/school-mail/browser-result";
 import { schoolReportHistoryStart } from "@/lib/school-mail/history";
 import { reportProviders } from "@/lib/school-mail/report-providers";
 import { schoolDateWindow } from "@/lib/school-mail/date-window";
@@ -79,11 +81,11 @@ async function generateSchoolPreview(
     callConfiguredImageProvider,
   );
   let previewError: string | undefined;
-  let report = await buildReport(messages, window, (prompt) =>
+  let report = await buildReport(messages, window, (prompt, signal) =>
     callConfiguredProvider(
       prompt,
       5000,
-      AbortSignal.timeout(30000),
+      signal ?? AbortSignal.timeout(30000),
       SCHOOL_REPORT_JSON_SCHEMA,
     ),
   ).catch((error: unknown) => {
@@ -106,14 +108,15 @@ async function generateSchoolPreview(
     "across Gmail and Yahoo.",
     `from ${names.join(" and ")}${configuredOnly ? " (date preview)" : ""}.`,
   );
+  const result = {
+    checkedAt: new Date().toISOString(),
+    messages,
+    moreCandidates: false,
+  };
   return {
     ...(previewError ? { error: previewError } : {}),
     report,
-    result: {
-      checkedAt: new Date().toISOString(),
-      messages,
-      moreCandidates: false,
-    },
+    result: configuredOnly ? browserSchoolMailResult(result) : result,
   };
 }
 export function schoolReportStore(): ReportStore {
@@ -179,11 +182,13 @@ export function schoolReportStore(): ReportStore {
 export async function runSchoolMailReport() {
   if (serverEnv.SCHOOL_MAIL_REPORT_ENABLED !== "true")
     return { status: "disabled" };
+  const deadline = Date.now() + limits.jobMs;
   await cleanupSchoolReportHistory();
   let lastSentAt = 0;
   return runReportJob({
     store: schoolReportStore(),
     prepare: previewSchoolReport,
+    shouldPause: () => Date.now() + 15_000 >= deadline,
     async getTarget() {
       const channel = await getChannel("telegram");
       if (

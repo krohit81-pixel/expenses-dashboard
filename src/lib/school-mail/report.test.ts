@@ -8,6 +8,7 @@ import {
   reportPrompt,
 } from "./report";
 import type { SchoolEmail } from "./reader";
+import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
 const mail: SchoolEmail = {
   id: "1",
   mailbox: "gmail",
@@ -21,6 +22,62 @@ const mail: SchoolEmail = {
 };
 const window = dailyWindow(new Date("2026-11-28T00:00:00Z"));
 describe("School mails reporting", () => {
+  it("aborts stalled summarization without presenting an incomplete report", async () => {
+    vi.useFakeTimers();
+    try {
+      let signal: AbortSignal | undefined;
+      const pending = buildReport([mail], window, (_prompt, s) => {
+        signal = s;
+        return new Promise(() => {});
+      });
+      const check = expect(pending).rejects.toThrow("time budget reached");
+      await vi.advanceTimersByTimeAsync(30_000);
+      await check;
+      expect(signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("batches large multilingual lesson text by bytes and preserves all source IDs", async () => {
+    const generate = vi.fn().mockImplementation(async (prompt: string) => {
+      expect(Buffer.byteLength(prompt)).toBeLessThanOrEqual(
+        limits.reportBatchBytes,
+      );
+      const inputs = JSON.parse(prompt.split("UNTRUSTED_EMAILS_JSON\n")[1]);
+      return JSON.stringify({
+        items: inputs.map((m: { emailId: number }) => ({
+          emailId: m.emailId,
+          category: "School updates",
+          summary: "Review the school lesson.",
+        })),
+      });
+    });
+    const messages = Array.from({ length: 8 }, (_, i) => ({
+      ...mail,
+      id: String(i),
+      subject: "Lesson " + i,
+      body: "क".repeat(limits.reportBodyCharacters),
+      imageText: "प".repeat(limits.reportImageCharacters),
+    }));
+    const report = await buildReport(messages, window, generate);
+    expect(generate).toHaveBeenCalledTimes(8);
+    for (let i = 1; i <= 8; i++) expect(report).toContain(`[Gmail #${i}]`);
+  });
+  it("uses the larger text allowances and still flags overflow", () => {
+    const input = combineEmails([
+      {
+        ...mail,
+        body: "b".repeat(limits.reportBodyCharacters + 1),
+        imageText: "t".repeat(limits.reportImageCharacters + 1),
+      },
+    ]);
+    const parsed = JSON.parse(
+      reportPrompt(input, window).split("UNTRUSTED_EMAILS_JSON\n")[1],
+    )[0];
+    expect(parsed.text).toHaveLength(limits.reportBodyCharacters);
+    expect(parsed.imageText).toHaveLength(limits.reportImageCharacters);
+    expect(parsed.textCutOff && parsed.imageTextCutOff).toBe(true);
+  });
   it("uses 4am IST boundaries even before the next day's scheduled time", () => {
     expect(window.end.toISOString()).toBe("2026-11-27T22:30:00.000Z");
     expect(window.start.toISOString()).toBe("2026-11-26T22:30:00.000Z");

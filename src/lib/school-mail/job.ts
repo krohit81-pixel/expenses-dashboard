@@ -29,6 +29,8 @@ export interface ReportJobDependencies {
   prepare(window: ReportWindow): Promise<string>;
   getTarget(): Promise<string>;
   send(target: string, title: string, body: string): Promise<string>;
+  /** Stop only BETWEEN confirmed sends; a later invocation resumes safely. */
+  shouldPause?(): boolean;
 }
 /** Durable claim before each external side effect. Telegram has no idempotency
  * key, so an uncertain send is deliberately held for manual review, not retried.
@@ -109,6 +111,22 @@ export async function runReportJob(
     return { status: "busy" as const };
   try {
     for (let part = record.sent_parts; part < record.chunks.length; part++) {
+      if (deps.shouldPause?.()) {
+        if (
+          !(await deps.store.update(
+            end,
+            "sending",
+            {
+              status: "ready",
+              error:
+                "Delivery paused at the runtime limit; a later run will resume confirmed progress.",
+            },
+            part,
+          ))
+        )
+          throw new Error("Delivery pause not saved");
+        return { status: "paused" as const, parts: part };
+      }
       const id = await deps.send(
         record.target,
         `School mails (${part + 1}/${record.chunks.length})`,

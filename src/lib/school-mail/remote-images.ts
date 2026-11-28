@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { MAX_IMAGE_BYTES, validatedImage } from "./images";
+import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
 const blocked = new BlockList();
 for (const [address, prefix] of [
   ["0.0.0.0", 8],
@@ -59,14 +60,27 @@ export function approvedImageUrl(value: string, hosts: string[]): URL {
 export async function downloadRemoteImage(
   value: string,
   hosts: string[],
+  options: { maxBytes?: number; deadlineAt?: number } = {},
   redirects = 0,
 ): Promise<ReturnType<typeof validatedImage>> {
+  const deadlineAt = options.deadlineAt ?? Date.now() + limits.remoteImageMs;
+  const maxBytes = Math.min(
+    options.maxBytes ?? MAX_IMAGE_BYTES,
+    MAX_IMAGE_BYTES,
+  );
+  if (Date.now() >= deadlineAt || maxBytes <= 0)
+    throw new ImageRetrievalError(
+      "Image retrieval time or byte budget reached",
+    );
   const url = approvedImageUrl(value, hosts);
   let timeout: ReturnType<typeof setTimeout>;
   const addresses = await Promise.race([
     lookup(url.hostname, { all: true }),
     new Promise<never>((_resolve, reject) => {
-      timeout = setTimeout(() => reject(new Error("Image DNS timeout")), 5000);
+      timeout = setTimeout(
+        () => reject(new Error("Image DNS timeout")),
+        Math.min(5000, Math.max(1, deadlineAt - Date.now())),
+      );
     }),
   ]).finally(() => clearTimeout(timeout));
   if (
@@ -128,7 +142,7 @@ export async function downloadRemoteImage(
           !/^image\/(png|jpeg)(?:;|$)/i.test(
             String(res.headers["content-type"] ?? ""),
           ) ||
-          Number(res.headers["content-length"] ?? 0) > MAX_IMAGE_BYTES
+          Number(res.headers["content-length"] ?? 0) > maxBytes
         ) {
           // Reject before destroying the socket: already-closed requests need
           // not emit another error event in response to destroy(error).
@@ -145,7 +159,7 @@ export async function downloadRemoteImage(
         let size = 0;
         res.on("data", (chunk: Buffer) => {
           size += chunk.length;
-          if (size > MAX_IMAGE_BYTES) {
+          if (size > maxBytes) {
             finish(new Error("Image size limit"));
             res.destroy();
             req.destroy();
@@ -160,10 +174,13 @@ export async function downloadRemoteImage(
         );
       },
     );
-    const deadline = setTimeout(() => {
-      finish(new Error("Image timeout"));
-      req.destroy();
-    }, 5000);
+    const deadline = setTimeout(
+      () => {
+        finish(new Error("Image timeout"));
+        req.destroy();
+      },
+      Math.max(1, deadlineAt - Date.now()),
+    );
     req.once("error", (error) => finish(error));
     req.once("close", () =>
       finish(new Error("Image connection closed before completion")),
@@ -173,7 +190,12 @@ export async function downloadRemoteImage(
   if (result && "redirect" in result) {
     if (redirects >= 2)
       throw new ImageRetrievalError("Image redirect limit reached");
-    return downloadRemoteImage(result.redirect, hosts, redirects + 1);
+    return downloadRemoteImage(
+      result.redirect,
+      hosts,
+      { maxBytes, deadlineAt },
+      redirects + 1,
+    );
   }
   if (!result)
     throw new ImageRetrievalError(
