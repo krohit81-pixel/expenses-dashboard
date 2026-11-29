@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { href: "/ahaana", label: "Dashboard" },
   { href: "/ahaana/manage", label: "Log Activity" },
+  { href: "/ahaana/exams", label: "Exam Prep" },
 ] as const;
 
 /**
