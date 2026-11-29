@@ -286,3 +286,35 @@ it("reviews Atlas and inboxes together, applies preferences and offers the next 
   expect(mocks.model).toHaveBeenCalledTimes(3);
   expect(mocks.read).toHaveBeenLastCalledWith(refs[12]);
 });
+
+it("looks up the latest named card statement from Atlas without Gemini or IMAP", async () => {
+  claim();
+  mocks.atlas.mockResolvedValue({
+    items: [
+      {
+        key: "statement",
+        label: "HDFC Infinia",
+        detail: "INR 1250.00 · due 7 Dec 2026",
+        source: "Atlas card statements",
+      },
+    ],
+    notes: [],
+  });
+  await handlePersonalAssistant({
+    ...request,
+    text: "How much I have to pay for my latest hdfc infinia card and when it is due ?",
+  });
+  expect(mocks.atlas).toHaveBeenCalledWith(
+    {
+      tool: "cards",
+      keyword: "infinia",
+      mode: "status",
+      from: "2026-11-29",
+      through: "2026-11-29",
+    },
+    expect.any(Date),
+  );
+  expect(mocks.model).not.toHaveBeenCalled();
+  expect(mocks.search).not.toHaveBeenCalled();
+  expect(mocks.send.mock.calls[0][1].body).toContain("due 7 Dec 2026");
+});
