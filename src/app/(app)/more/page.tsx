@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   FileText,
+  GraduationCap,
   ListTree,
   LogOut,
   Mail,
@@ -64,6 +65,12 @@ const ITEMS = [
     description:
       "Her weekly schedule, completion rate, and session notes — read-only, from her own mini app.",
     icon: Sparkles,
+  },
+  {
+    href: "/education/exams",
+    label: "Exam library",
+    description: "Manage papers, mark schemes and inserts for Ahaana.",
+    icon: GraduationCap,
   },
   {
     href: "/school-mails",

@@ -321,3 +321,42 @@ Actions without a time remain all-day. Existing subscribers receive the new
 end time on their next calendar refresh; the event UID stays unchanged. Action
 colors in Atlas are now vivid magenta; Apple/Google Calendar may use their own
 subscription color. No database update or re-entry of existing Actions is needed.
+
+## Ahaana Exam Prep
+
+Students open **Exam Prep** in Ahaana’s existing app at `/ahaana/exams`.
+Parents sign in to Atlas and open **More → Exam library** to upload PDFs,
+supporting text files or a ZIP, correct associations, and set verified
+duration and marks. Archived and superseded originals remain linked to
+historical attempts. Student work and originals use the private
+`atlas-exams` bucket. The separate private staging bucket accepts signed,
+path-scoped uploads; finalization validates and moves the bytes to the
+durable library. Remove abandoned staging objects in Supabase when needed.
+
+Apply the Education migration to the intended Supabase environment before
+opening the catalogue. Preview testing needs an isolated Supabase environment
+with the migration, an Atlas owner and the existing parent/student gate
+configuration. Use fixture papers in a preview. Keep the real Cambridge
+archive outside source control and load it only into the approved environment.
+
+From the Atlas repository, with a permitted Google Drive folder ZIP saved
+locally, run a dry-run and inspect its JSON reconciliation first:
+
+```sh
+npm run exams:import -- "/path/to/Cambridge Lower Secondary Checkpoint Papers 2024–2026.zip"
+```
+
+When the intended Atlas environment variables are loaded and the dry-run
+matches expectations, add `--write` to import. Optionally pass
+`--source "folder name or source URL"` to retain source provenance.
+The command reports checksums, duplicates, skipped files and unmatched
+question papers or mark schemes. Check insert expectations against the
+source inventory. The application reads Atlas-owned copies after import.
+
+On iPad, start Mathematics 0862, April 2025, Paper 1 in Exam mode and set
+60 minutes. Write on a diagram, zoom and rotate, then close and reopen
+Safari. Continue the attempt and check the timer and handwriting.
+Submit, open the mark scheme, record a score out of 50, and download the
+annotated PDF. If in-browser inking is unavailable, download the original,
+annotate it with iPad Markup, then submit the attempt and attach the marked
+PDF. Exam Prep uses no AI provider.
