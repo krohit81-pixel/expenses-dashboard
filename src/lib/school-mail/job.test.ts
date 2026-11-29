@@ -51,6 +51,30 @@ function setup() {
   };
 }
 describe("durable daily report delivery", () => {
+  it("sends a clean Telegram digest and preserves the full report in Atlas", async () => {
+    const { deps, get } = setup();
+    const report = [
+      "School mails · 29 Nov, 04:00 IST",
+      "Student action required\n• Complete Q7 and Q8. Image text incomplete; check original lesson table. [Gmail + Yahoo #2 image 2]",
+      "Suggested reminders — not created\n• Create reminder: Check Ahaana’s PTM slot before 5 Dec. [Yahoo #1]",
+      "• Reminder suggestions need date/time review for #2; confirm the original notice before creating a reminder.",
+      "Details quoted from images\n• Duplicate lesson notes. [Yahoo #2 image 2]",
+      "Needs manual review\n• Incomplete image.",
+      "Sources:\n• #2 Yahoo — school@example.test",
+    ].join("\n\n");
+    deps.prepare.mockResolvedValue(report);
+    expect((await runReportJob(deps, now)).status).toBe("sent");
+    expect(deps.send).toHaveBeenCalledWith(
+      "verified-chat",
+      expect.any(String),
+      [
+        "School mails · 29 Nov, 04:00 IST",
+        "Student action required\n• Complete Q7 and Q8.",
+        "Suggested reminders\n• Create reminder: Check Ahaana’s PTM slot before 5 Dec.",
+      ].join("\n\n"),
+    );
+    expect(get().report).toBe(report);
+  });
   it("pauses between confirmed parts and resumes without repeating them", async () => {
     const { deps, get } = setup();
     deps.prepare.mockResolvedValue("x".repeat(4000));

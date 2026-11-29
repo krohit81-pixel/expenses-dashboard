@@ -1,5 +1,6 @@
 import type { ReportWindow } from "./report";
 import { dailyWindow, reportChunks } from "./report";
+import { formatTelegramSchoolDigest } from "./telegram-digest";
 export type ReportStatus =
   "preparing" | "ready" | "sending" | "sent" | "failed" | "uncertain";
 export interface ReportRecord {
@@ -80,7 +81,7 @@ export async function runReportJob(
         start: new Date(record.window_start),
         end: new Date(end),
       });
-      const chunks = reportChunks(report);
+      const chunks = reportChunks(formatTelegramSchoolDigest(report));
       if (!chunks.length) throw new Error("Empty report");
       if (
         !(await deps.store.update(end, "preparing", {
