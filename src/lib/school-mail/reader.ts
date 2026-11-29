@@ -9,7 +9,14 @@ import {
 } from "./images";
 import { downloadRemoteImage, ImageRetrievalError } from "./remote-images";
 import { ImapFlow } from "imapflow";
-import { bodyText, matchesSender, parseSenders, selectBody } from "./content";
+import {
+  attachmentParts,
+  bodyText,
+  matchesSender,
+  isManageBacAccountMail,
+  parseSenders,
+  selectBody,
+} from "./content";
 import { SCHOOL_MAIL_LIMITS as limits } from "./limits";
 import type { ImageFact } from "./image-extraction";
 import { completeImage } from "./complete-image";
@@ -39,6 +46,7 @@ export interface SchoolEmail {
   imageNotes?: string[];
   imageFacts?: ImageFact[];
   imageReferenceCount?: number;
+  attachments?: { name?: string; type: string; image?: number }[];
   imageAudit?: {
     image: number;
     status: string;
@@ -153,16 +161,23 @@ export async function readSchoolMailbox(
         const value = m.internalDate ?? m.envelope?.date;
         return value ? new Date(value).valueOf() : NaN;
       };
-      if (window && metadata.some((m) => !Number.isFinite(dated(m))))
+      const schoolNotices = metadata.filter(
+        (m) =>
+          m.envelope?.from?.length === 1 &&
+          matchesSender(m.envelope.from[0].address ?? "", senders) &&
+          !isManageBacAccountMail(
+            m.envelope.from[0].address ?? "",
+            m.envelope.subject ?? "",
+          ),
+      );
+      if (window && schoolNotices.some((m) => !Number.isFinite(dated(m))))
         result.moreCandidates = true;
-      const eligible = metadata
+      const eligible = schoolNotices
         .filter(
           (m) =>
-            m.envelope?.from?.length === 1 &&
-            matchesSender(m.envelope.from[0].address ?? "", senders) &&
-            (!window ||
-              (dated(m) >= window.start.valueOf() &&
-                dated(m) < window.end.valueOf())),
+            !window ||
+            (dated(m) >= window.start.valueOf() &&
+              dated(m) < window.end.valueOf()),
         )
         .sort((a, b) => b.uid - a.uid);
       const limit = window
@@ -177,6 +192,8 @@ export async function readSchoolMailbox(
         let body = "";
         let bodyStatus: SchoolEmail["bodyStatus"] = "unavailable";
         const images: EmailImage[] = [];
+        const imageIndexes = new Map<(typeof parts)[number], number>();
+        const trackingParts = new Set<(typeof parts)[number]>();
         const imageNotes: string[] = [];
         let skippedPixels = 0;
         let html = "";
@@ -244,12 +261,13 @@ export async function readSchoolMailbox(
           try {
             const maxBytes = Math.min(MAX_IMAGE_BYTES, imageBudget);
             let image: EmailImage | null = null;
+            let mimePart: (typeof parts)[number] | undefined;
             if (/^(cid|mime):/i.test(reference)) {
-              const match = parts.find((p) =>
+              const match = (mimePart = parts.find((p) =>
                 reference.startsWith("mime:")
                   ? p.part === reference.slice(5)
                   : p.id && normalizeCid(p.id) === normalizeCid(reference),
-              );
+              ));
               if (
                 !match?.part ||
                 !["image/png", "image/jpeg"].includes(match.type.toLowerCase())
@@ -336,12 +354,14 @@ export async function readSchoolMailbox(
             if (!image) throw new Error("Invalid image");
             // Skip decoded tracking pixels even when HTML has no size attrs.
             if ((image.width ?? 4) <= 3 && (image.height ?? 4) <= 3) {
+              if (mimePart) trackingParts.add(mimePart);
               skippedPixels++;
               continue;
             }
             if (/^https:/i.test(reference))
               await completeImage(Buffer.from(image.data, "base64"));
             images.push(image);
+            if (mimePart) imageIndexes.set(mimePart, images.length);
           } catch (error) {
             imageNotes.push(
               error instanceof ImageRetrievalError
@@ -376,6 +396,15 @@ export async function readSchoolMailbox(
               : "none",
           imageNotes,
           imageReferenceCount: refs.length - skippedPixels,
+          attachments: attachmentParts(message.bodyStructure)
+            .filter((file) => !trackingParts.has(file))
+            .map((file) => ({
+              name: (
+                file.dispositionParameters?.filename || file.parameters?.name
+              )?.slice(0, 200),
+              type: file.type.slice(0, 100),
+              image: imageIndexes.get(file),
+            })),
         });
       }
       return result;

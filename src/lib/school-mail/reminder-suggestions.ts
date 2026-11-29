@@ -141,7 +141,13 @@ export function collectReminderSuggestions(
     nowTime = local.slice(11, 16);
   for (const item of items) {
     if (item.reminder == null || item.audience === "review") continue;
-    if (!["Actions for parents", "Upcoming events"].includes(item.category))
+    if (
+      ![
+        "Actions for parents",
+        "Student action required",
+        "Upcoming events",
+      ].includes(item.category)
+    )
       continue;
     const parsed = proposalSchema.safeParse(item.reminder);
     if (!parsed.success) {

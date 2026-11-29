@@ -388,3 +388,24 @@ full “Remind me…” request with the action, date and preferred alert timing
 “yes” does not select a report item). This feature creates no reminders, events,
 tasks or notification jobs.
 No dependencies, environment variables, database migrations or schedule changes.
+
+- Atlas reads Yahoo and Gmail directly. Focused mocked checks passed for read
+  and unread Yahoo mail from CNS (`cnsamanora.mailer@cns.ac.in`) and ManageBac
+  (`noreply@managebac.com`), and for direct Gmail school mail.
+- Skipped or unreadable attachments appear under **Needs manual review** with
+  their filename and type, or just the type if the filename is unavailable.
+- Class 8B matching accepts common variants, including `8B`, `8 B`,
+  `Class VIII-B` and `Grade 8, Section B`. Atlas flags unverified
+  section-specific details for review and withholds the affected reminder suggestion.
+- These changes were verified locally. Live intake remains unverified and
+  these changes have not been deployed.
+
+### v4.4.12 — shorter school digest
+
+Routine ManageBac account emails are filtered by sender and subject before body
+download. Standalone App Store and Google Play badge text is removed before
+summarization and from image quotes. The digest puts parent and student actions
+and upcoming events first. Unread content and uncertain class details are grouped
+under **Needs manual review** by source. When a Grades 7–8 or Class 8B PTM has a
+clear upcoming date but Ahaana's slot needs checking, Atlas suggests checking
+the slot before the meeting and leaves alert timing to the parent.

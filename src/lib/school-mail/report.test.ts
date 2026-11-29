@@ -22,6 +22,123 @@ const mail: SchoolEmail = {
 };
 const window = dailyWindow(new Date("2026-11-28T00:00:00Z"));
 describe("School mails reporting", () => {
+  it("moves homework to student actions and suggests checking an unconfirmed PTM slot", async () => {
+    const ptm = {
+      ...mail,
+      id: "ptm",
+      subject:
+        "Important Notification - Grades 7 & 8 - Parent-Teacher Meeting - 5th December 2026",
+      body: "Review the PTM slots.",
+      imageStatus: "partial" as const,
+    };
+    const generate = async () =>
+      JSON.stringify({
+        items: [
+          {
+            emailId: 1,
+            category: "Actions for parents",
+            summary: "Math homework is to complete Q7 and Q8.",
+          },
+          {
+            emailId: 2,
+            category: "Actions for parents",
+            summary: "Check the original.",
+            audience: "review",
+            evidence: [],
+          },
+        ],
+      });
+    const report = await buildReport([mail, ptm], window, generate);
+    expect(report).toContain("Student action required\n• Math homework");
+    expect(report).toContain(
+      "Check Ahaana’s PTM slot before 5 Dec 2026 — choose a reminder time",
+    );
+    expect(report).toContain("Needs manual review");
+    expect(report.match(/incomplete text for #2/g)).toHaveLength(1);
+    for (const unsafe of [
+      { ...ptm, body: "PTM postponed." },
+      { ...ptm, body: "PTM on 6 December 2026." },
+      { ...ptm, subject: ptm.subject.replace("7 & 8", "8 A") },
+    ]) {
+      expect(await buildReport([mail, unsafe], window, generate)).not.toContain(
+        "Create reminder:",
+      );
+    }
+  });
+  it("removes app badges from prompt and image quotes while keeping genuine app instructions", async () => {
+    const instruction =
+      "Download the school app from Google Play before Friday for the exam.";
+    const badges = ["Download on the App Store", "GET IT ON Google Play"];
+    const report = await buildReport(
+      [
+        {
+          ...mail,
+          body: [instruction, ...badges].join("\n"),
+          imageText: `[Image 1]\nBring ID.\n\n[Image 2]\n${badges[0]}\n\n[Image 3]\n${badges[1]}\n\n[Image 4]\nBring water.`,
+          imageFacts: [
+            ...badges.map((text) => ({ kind: "action" as const, text })),
+            { kind: "materials", image: 4, text: "Bring water." },
+          ],
+        },
+      ],
+      window,
+      async (prompt) => {
+        const [source] = JSON.parse(prompt.split("UNTRUSTED_EMAILS_JSON\n")[1]);
+        expect(source.text).toBe(instruction);
+        expect(source.imageText).toContain("[Image 1]\nBring ID.");
+        expect(source.imageText).toContain("[Image 4]\nBring water.");
+        expect(source.imageText).not.toMatch(/Image [23]|App Store|GET IT ON/);
+        expect(source.imageFacts).toHaveLength(1);
+        return JSON.stringify({
+          items: [
+            {
+              emailId: 1,
+              category: "Actions for parents",
+              summary: instruction,
+            },
+          ],
+        });
+      },
+    );
+    expect(report).toContain(instruction);
+    expect(report).toContain("Bring water.");
+    expect(report).not.toMatch(/App Store|GET IT ON/);
+  });
+  it("names unread attachments without flagging a successfully read CID image", async () => {
+    const report = await buildReport(
+      [
+        {
+          ...mail,
+          body: "See attached.",
+          attachments: [
+            { name: "schedule.pdf", type: "application/pdf" },
+            { type: "image/jpeg" },
+            { name: "inline.png", type: "image/png", image: 1 },
+            { name: "partial.png", type: "image/png", image: 2 },
+          ],
+          imageAudit: [
+            { image: 1, status: "readable", passes: 1, notes: [] },
+            { image: 2, status: "partial", passes: 1, notes: [] },
+          ],
+        },
+      ],
+      window,
+      async () =>
+        JSON.stringify({
+          items: [
+            {
+              emailId: 1,
+              category: "General notifications",
+              summary: "See attached.",
+            },
+          ],
+        }),
+    );
+    expect(report).toContain(
+      'Needs manual review\n• "Sports day" [Gmail #1] — Unread attachments: schedule.pdf (application/pdf), image/jpeg, partial.png (image/png).',
+    );
+    expect(report).not.toContain("inline.png");
+  });
   it("retains grounded parent requirements even when the short AI summary omits them", async () => {
     const quoted = {
       ...mail,
