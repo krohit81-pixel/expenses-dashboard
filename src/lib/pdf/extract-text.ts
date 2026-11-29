@@ -153,16 +153,18 @@ async function loadPdfjs() {
 export async function extractPdfText(
   bytes: Uint8Array,
   password?: string,
+  options?: { maxPages: number },
 ): Promise<ExtractedPdf> {
   const pdfjsLib = await loadPdfjs();
 
+  const task = pdfjsLib.getDocument({
+    data: bytes,
+    password,
+    useSystemFonts: true,
+  });
   let doc;
   try {
-    doc = await pdfjsLib.getDocument({
-      data: bytes,
-      password,
-      useSystemFonts: true,
-    }).promise;
+    doc = await task.promise;
   } catch (error) {
     if (error instanceof pdfjsLib.PasswordException) {
       if (error.code === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD) {
@@ -173,48 +175,56 @@ export async function extractPdfText(
     throw error;
   }
 
-  const pages: ExtractedPdfPage[] = [];
-  for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
-    const page = await doc.getPage(pageNumber);
-    const content = await page.getTextContent();
-    // Resolve actual font names; text-content styles expose only fallback families.
-    await page.getOperatorList();
-    const fontNames = new Map<string, string>();
-    for (const key of Object.keys(content.styles)) {
-      fontNames.set(key, page.commonObjs.get(key).name ?? "");
-    }
-    const items: PositionedTextItem[] = (content.items as unknown[])
-      .filter(
-        (item): item is PdfJsTextItem =>
-          typeof item === "object" &&
-          item !== null &&
-          "str" in item &&
-          typeof (item as PdfJsTextItem).str === "string" &&
-          (item as PdfJsTextItem).str.length > 0,
-      )
-      .map((item) => {
-        const str = decodeStatementFont(
-          item.str,
-          fontNames.get(item.fontName) ?? "",
-        );
-        return {
-          str,
-          decodedAmount: str !== item.str,
-          x: item.transform[4],
-          y: item.transform[5],
-          width: item.width,
-          height: item.height || 10,
-        };
-      });
-    pages.push({
-      pageNumber,
-      text: reconstructLayout(deduplicateTextItems(items)),
-    });
+  if (options && doc.numPages > options.maxPages) {
+    await task.destroy();
+    throw new Error("Attachment exceeds page limit");
   }
+  try {
+    const pages: ExtractedPdfPage[] = [];
+    for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+      const page = await doc.getPage(pageNumber);
+      const content = await page.getTextContent();
+      // Resolve actual font names; text-content styles expose only fallback families.
+      await page.getOperatorList();
+      const fontNames = new Map<string, string>();
+      for (const key of Object.keys(content.styles)) {
+        fontNames.set(key, page.commonObjs.get(key).name ?? "");
+      }
+      const items: PositionedTextItem[] = (content.items as unknown[])
+        .filter(
+          (item): item is PdfJsTextItem =>
+            typeof item === "object" &&
+            item !== null &&
+            "str" in item &&
+            typeof (item as PdfJsTextItem).str === "string" &&
+            (item as PdfJsTextItem).str.length > 0,
+        )
+        .map((item) => {
+          const str = decodeStatementFont(
+            item.str,
+            fontNames.get(item.fontName) ?? "",
+          );
+          return {
+            str,
+            decodedAmount: str !== item.str,
+            x: item.transform[4],
+            y: item.transform[5],
+            width: item.width,
+            height: item.height || 10,
+          };
+        });
+      pages.push({
+        pageNumber,
+        text: reconstructLayout(deduplicateTextItems(items)),
+      });
+    }
 
-  return {
-    pageCount: pages.length,
-    pages,
-    text: pages.map((p) => p.text).join("\n\n"),
-  };
+    return {
+      pageCount: pages.length,
+      pages,
+      text: pages.map((p) => p.text).join("\n\n"),
+    };
+  } finally {
+    if (options) await task.destroy();
+  }
 }

@@ -6,6 +6,8 @@ vi.mock("@/lib/env/server", () => ({
   serverEnv: {
     APP_SESSION_SECRET: "a".repeat(32),
     TELEGRAM_WEBHOOK_SECRET: "fixture-secret",
+    PERSONAL_ASSISTANT_CHAT_ID: "-222",
+    PERSONAL_ASSISTANT_USER_ID: "321",
   },
 }));
 vi.mock("@/services/NotificationChannelService", () => ({
@@ -37,6 +39,10 @@ import {
 } from "@/services/CalendarEventService";
 import { listTrips } from "@/services/TripService";
 import { listRecurringCalendarEvents } from "@/services/RecurringCalendarEventService";
+vi.mock("@/lib/personal-assistant/assistant", () => ({
+  handlePersonalAssistant: vi.fn(),
+}));
+import { handlePersonalAssistant } from "@/lib/personal-assistant/assistant";
 import { POST } from "./route";
 
 const extraction = {
@@ -54,6 +60,9 @@ function request(
   text = "when does Ahaana vacation is ending this month",
   chatId = -123,
   secret = "fixture-secret",
+  from: { first_name: string; id?: number; is_bot?: boolean } = {
+    first_name: "Rohit",
+  },
 ) {
   return new NextRequest("http://localhost/api/telegram/webhook", {
     method: "POST",
@@ -65,7 +74,8 @@ function request(
       update_id: 123,
       message: {
         chat: { id: chatId },
-        from: { first_name: "Rohit" },
+        from,
+        message_id: 36,
         text,
         date: Date.parse("2026-11-11T12:00:00Z") / 1000,
       },
@@ -86,6 +96,40 @@ describe("Telegram calendar chat through the webhook", () => {
     vi.mocked(telegramProvider.send).mockResolvedValue({ ok: true });
   });
 
+  it("routes only the authorized assistant user before calendar intent handling", async () => {
+    vi.mocked(handlePersonalAssistant).mockResolvedValue(undefined);
+    await POST(
+      request("remind me about an email", -222, "fixture-secret", {
+        first_name: "Rohit",
+        id: 999,
+        is_bot: false,
+      }),
+    );
+    await POST(
+      request("Check emails today", -222, "fixture-secret", {
+        first_name: "Rohit",
+        id: 321,
+        is_bot: true,
+      }),
+    );
+    expect(handlePersonalAssistant).not.toHaveBeenCalled();
+    await POST(
+      request("Check emails today", -222, "fixture-secret", {
+        first_name: "Rohit",
+        id: 321,
+        is_bot: false,
+      }),
+    );
+    expect(handlePersonalAssistant).toHaveBeenCalledExactlyOnceWith({
+      chatId: "-222",
+      userId: "321",
+      messageId: 36,
+      text: "Check emails today",
+    });
+    expect(getSendTarget).not.toHaveBeenCalled();
+    expect(extractReminderFromMessage).not.toHaveBeenCalled();
+    expect(createCalendarEvent).not.toHaveBeenCalled();
+  });
   it("answers the supplied vacation question from the real school data without writing", async () => {
     expect((await POST(request())).status).toBe(200);
     expect(telegramProvider.send).toHaveBeenCalledWith("-123", {

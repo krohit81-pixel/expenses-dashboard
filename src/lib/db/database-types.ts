@@ -1754,6 +1754,24 @@ export type Database = {
       };
       // lead_time_unit hand-added (v3.2.2) — see
       // 20260822102845_add_hourly_reminders.sql.
+      personal_assistant_state: {
+        Row: {
+          chat_id: string; telegram_user_id: string; last_message_id: number;
+          lease_until: string; budget_day: string; requests: number;
+          quota_until: string | null;
+          preferences: Json; context: Json; context_expires: string | null;
+        };
+        Insert: {
+          chat_id: string; telegram_user_id: string; last_message_id: number;
+          lease_until: string; budget_day: string; requests: number;
+          preferences?: Json; context?: Json; context_expires?: string | null;
+        };
+        Update: {
+          preferences?: Json; context?: Json; context_expires?: string | null;
+          lease_until?: string; quota_until?: string | null;
+        };
+        Relationships: [];
+      };
       school_mail_reports: {
         Row: {
           user_id: string; window_start: string; window_end: string;
@@ -1822,6 +1840,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      claim_personal_assistant_request: {
+        Args: { p_chat_id: string; p_telegram_user_id: string; p_message_id: number };
+        Returns: Json;
+      };
       expire_school_mail_reports: {
         Args: { p_user_id: string };
         Returns: number;
