@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { RotateCw } from "lucide-react";
 import { ReportBody } from "./ReportBody";
 import { refreshPriorities } from "./actions";
+import { withoutCashFlow } from "./priority-report-text";
 import type { PriorityReport } from "./priorities";
 
 const indiaDate = new Intl.DateTimeFormat("en-IN", {
@@ -81,7 +82,7 @@ export function PrioritiesPanel({
               IST
             </p>
           </header>
-          <ReportBody report={report.report} />
+          <ReportBody report={withoutCashFlow(report.report)} />
         </article>
       )}
     </div>
