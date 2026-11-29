@@ -7,6 +7,10 @@ import { getSendTarget } from "@/services/NotificationChannelService";
 import { createCalendarEvent } from "@/services/CalendarEventService";
 import { telegramProvider } from "@/lib/notifications/providers/telegram";
 import { telegramMessageKind } from "@/lib/telegram/calendar-query";
+import {
+  isAssistantChat,
+  isAssistantUser,
+} from "@/lib/personal-assistant/access";
 import { answerTelegramCalendarQuestion } from "@/services/TelegramCalendarService";
 
 /**
@@ -40,11 +44,21 @@ import { answerTelegramCalendarQuestion } from "@/services/TelegramCalendarServi
  * 500.
  */
 
+export const maxDuration = 90;
+
 const updateSchema = z.object({
   message: z
     .object({
       chat: z.object({ id: z.number().int() }),
-      from: z.object({ first_name: z.string().max(100) }).optional(),
+      from: z
+        .object({
+          first_name: z.string().max(100),
+          id: z.number().int().positive().optional(),
+          is_bot: z.boolean().optional(),
+        })
+        .optional(),
+      message_id: z.number().int().positive().optional(),
+      sender_chat: z.object({ id: z.number().int() }).optional(),
       text: z.string().max(4096).optional(),
       date: z.number().int().min(0).max(253402300799).optional(),
     })
@@ -99,6 +113,32 @@ export async function POST(request: NextRequest) {
       : new Date();
 
   if (!text || chatId === undefined) {
+    return NextResponse.json({ ok: true });
+  }
+  if (isAssistantChat(chatId)) {
+    const from = update.message?.from;
+    const messageId = update.message?.message_id;
+    if (
+      !update.message?.sender_chat &&
+      isAssistantUser(from?.id, from?.is_bot) &&
+      from?.id &&
+      messageId
+    ) {
+      // Assistant updates always stop here. They never reach the calendar
+      // intent parser, even if the message contains “remind me”.
+      try {
+        const { handlePersonalAssistant } =
+          await import("@/lib/personal-assistant/assistant");
+        await handlePersonalAssistant({
+          chatId: String(chatId),
+          userId: String(from.id),
+          messageId,
+          text,
+        });
+      } catch {
+        console.error("Atlas assistant request failed");
+      }
+    }
     return NextResponse.json({ ok: true });
   }
   const kind = telegramMessageKind(text);
