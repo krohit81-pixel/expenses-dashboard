@@ -1,3 +1,4 @@
+import { ReportBody } from "./ReportBody";
 import { schoolReportStatus } from "@/lib/school-mail/history";
 import { recentSchoolReports } from "@/services/SchoolMailReportService";
 
@@ -48,8 +49,8 @@ export async function SchoolReportHistory() {
                 <p className="mt-3 text-sm text-negative">{report.error}</p>
               )}
               {report.report ? (
-                <div className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">
-                  {report.report}
+                <div className="mt-4 border-t border-line pt-4">
+                  <ReportBody report={report.report} school />
                 </div>
               ) : (
                 <p className="mt-3 text-sm text-ink-faint">

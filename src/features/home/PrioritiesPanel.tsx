@@ -2,18 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { RotateCw } from "lucide-react";
+import { ReportBody } from "./ReportBody";
 import { refreshPriorities } from "./actions";
 import type { PriorityReport } from "./priorities";
 
-const headings = new Set([
-  "Atlas records",
-  "Inbox review",
-  "Urgent",
-  "Action required",
-  "Upcoming",
-  "Information",
-  "Important information",
-]);
 const indiaDate = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
   day: "numeric",
@@ -89,27 +81,7 @@ export function PrioritiesPanel({
               IST
             </p>
           </header>
-          <div className="space-y-2 break-words text-sm leading-relaxed text-ink">
-            {report.report
-              .split("\n")
-              .filter(Boolean)
-              .map((line, index) =>
-                headings.has(line) ? (
-                  <h4 key={index} className="pt-2 font-display font-bold">
-                    {line}
-                  </h4>
-                ) : (
-                  <p
-                    key={index}
-                    className={
-                      /^\d+\./.test(line) ? "font-semibold" : undefined
-                    }
-                  >
-                    {line}
-                  </p>
-                ),
-              )}
-          </div>
+          <ReportBody report={report.report} />
         </article>
       )}
     </div>

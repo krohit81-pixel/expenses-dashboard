@@ -21,7 +21,7 @@ export default async function HomePage({
 }) {
   if (!verifyAccessToken((await cookies()).get(ACCESS_COOKIE_NAME)?.value))
     redirect("/login?next=/home");
-  const priorities = (await searchParams).section === "priorities";
+  const priorities = (await searchParams).section !== "school";
   const saved = priorities ? await savedPriorities() : null;
   return (
     <div>
@@ -34,15 +34,15 @@ export default async function HomePage({
           {[
             {
               href: "/home",
-              label: "CNS School Report",
-              icon: Mail,
-              active: !priorities,
-            },
-            {
-              href: "/home?section=priorities",
               label: "My Priorities",
               icon: ListChecks,
               active: priorities,
+            },
+            {
+              href: "/home?section=school",
+              label: "CNS School Report",
+              icon: Mail,
+              active: !priorities,
             },
           ].map(({ href, label, icon: Icon, active }) => (
             <Link

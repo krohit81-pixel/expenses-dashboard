@@ -1,4 +1,4 @@
 import { redirect } from "next/navigation";
 export default function SchoolMailsPage() {
-  redirect("/home");
+  redirect("/home?section=school");
 }
