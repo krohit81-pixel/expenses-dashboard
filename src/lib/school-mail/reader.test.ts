@@ -43,6 +43,46 @@ function message(uid: number, address: string): FetchMessageObject {
     bodyStructure: { type: "text/plain", part: "1" },
   };
 }
+it("skips routine ManageBac account templates before downloading email bodies", async () => {
+  const { client, create } = fixture();
+  const subjects = [
+    "New Sign-In",
+    "New Sign-In",
+    "[Chatrabhuj Narsee School, Amanora Park Town] Password Reset Request",
+    "Verification Code",
+    "Class 8B: Sign-in instructions for homework",
+    "Password reset request: school portal workshop",
+    "New Sign-In",
+  ];
+  client.search.mockResolvedValue(subjects.map((_, i) => i + 1));
+  client.fetchAll.mockResolvedValue(
+    subjects.map((subject, i) => ({
+      ...message(
+        i + 1,
+        i === 6 ? "notice@school.test" : "noreply@managebac.com",
+      ),
+      envelope: {
+        subject,
+        from: [
+          { address: i === 6 ? "notice@school.test" : "noreply@managebac.com" },
+        ],
+      },
+    })),
+  );
+  const result = await readSchoolMailbox(
+    { ...config, senders: "@school.test;noreply@managebac.com" },
+    "read",
+    create,
+  );
+  expect(result.messages.map((mail) => mail.subject)).toEqual(
+    subjects.slice(4).reverse(),
+  );
+  expect(client.download.mock.calls.map(([uid]) => uid)).toEqual([
+    "7",
+    "6",
+    "5",
+  ]);
+});
 describe("image-bearing school emails", () => {
   it("recovers a truncated JPEG using one larger bounded UID download", async () => {
     const { client, create } = fixture();

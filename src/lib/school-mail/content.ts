@@ -34,6 +34,62 @@ export function matchesSender(address: string, senders: string[]): boolean {
   );
 }
 
+/** Match transactional templates narrowly so school notices that mention
+ * signing in or resetting a password still get through. */
+export function isManageBacAccountMail(address: string, subject: string) {
+  if (address.trim().toLowerCase() !== "noreply@managebac.com") return false;
+  const title = subject
+    .trim()
+    .replace(/^\[Chatrabhuj Narsee School, Amanora Park Town\]\s*/i, "")
+    .replace(/\s+/g, " ");
+  return /^(?:new sign[- ]in|password reset request|password reset confirmation|verification code|email verification)$/i.test(
+    title,
+  );
+}
+
+export function isAppStoreBadge(text: string) {
+  const label = text
+    .trim()
+    .replace(/^[•*–-]\s*/, "")
+    .replace(/[.!]+$/, "");
+  return /^(?:download on the app store|get it on google play)$/i.test(
+    label.replace(/\s+/g, " "),
+  );
+}
+
+export function stripAppStoreBadges(text: string) {
+  return (
+    text
+      .split(/\r?\n/)
+      .filter((line) => !isAppStoreBadge(line))
+      .join("\n")
+      // Remove orphan image labels while retaining the numbering of real images.
+      .replace(
+        /^\[Image \d+\][ \t]*(?:\n[ \t]*)*(?=\[Image \d+\]|(?![\s\S]))/gm,
+        "",
+      )
+      .trim()
+  );
+}
+
+/** Inspect MIME metadata only. Do not walk inside an attached file/message. */
+export function attachmentParts(
+  node: MessageStructureObject | undefined,
+): MessageStructureObject[] {
+  if (!node) return [];
+  const type = node.type.toLowerCase();
+  if (
+    node.disposition?.toLowerCase() === "attachment" ||
+    node.dispositionParameters?.filename ||
+    node.parameters?.name ||
+    /^(?:application|audio|video|image)\//.test(type)
+  )
+    return [node];
+  return type.startsWith("multipart/")
+    ? (node.childNodes ?? []).flatMap(attachmentParts)
+    : [];
+}
+
 /** Do not descend into attached documents or forwarded message/rfc822 parts. */
 export function selectBody(
   node: MessageStructureObject | undefined,

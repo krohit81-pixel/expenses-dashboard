@@ -89,10 +89,15 @@ describe("Ahaana school-mail preference", () => {
       ),
     ).toThrow();
   });
-  it.each(["Grade 8B", "Class 8 B", "Class VIII-B", "Homeroom (8) B"])(
-    "recognizes %s",
-    (text) => expect(hasStudentClass(text)).toBe(true),
-  );
+  it.each([
+    "Grade 8B",
+    "Class 8 B",
+    "Class VIII-B",
+    "Homeroom (8) B",
+    "Grade 8, Section B",
+    "8 B",
+    "8B",
+  ])("recognizes %s", (text) => expect(hasStudentClass(text)).toBe(true));
   it.each(["Grade 8A", "Grade 18B", "Class 7B"])("rejects %s", (text) =>
     expect(hasStudentClass(text)).toBe(false),
   );
@@ -162,6 +167,78 @@ describe("Ahaana school-mail preference", () => {
         { ...mail, body: evidence },
       ).summary,
     ).toBe(evidence);
+  });
+  it("uses full verified 8B rows, preserves shared Class 8 instructions, and withholds the wrong reminder", async () => {
+    const right =
+      "Grade 8, Section B | Workshop | 6 December 2026 | 10 am | Lab B";
+    const wrong =
+      "Grade 8A | Workshop | 5 December 2026 | 9 am | Lab A | Bring a calculator";
+    const shared = "All Class 8 students should bring water.";
+    const source = {
+      ...mail,
+      subject: "Workshop sections",
+      body: `${wrong}\n${right}\n${shared}`,
+      imageText: undefined,
+      imageFacts: undefined,
+    };
+    const build = (reminder: object, evidence: string, summary = wrong) =>
+      buildReport([source], window, async () =>
+        JSON.stringify({
+          items: [
+            {
+              emailId: 1,
+              category: "Upcoming events",
+              audience: "class",
+              evidence: [evidence],
+              summary,
+              reminder,
+            },
+          ],
+        }),
+      );
+    const incorrect = await build(
+      {
+        title: "Bring a calculator",
+        date: "2026-12-05",
+        time: "09:00",
+        evidence: [wrong],
+      },
+      right,
+    );
+    expect(incorrect).toContain(right);
+    expect(incorrect).toContain(shared);
+    expect(incorrect).toContain("Needs manual review");
+    expect(incorrect).not.toMatch(
+      /5 December|9 am|Lab A|calculator|Create reminder:/,
+    );
+
+    const verified = await build(
+      {
+        title: "Workshop",
+        date: "2026-12-06",
+        time: "10:00",
+        evidence: [right],
+      },
+      right,
+      right,
+    );
+    expect(verified).toContain(
+      "Create reminder: Workshop — 6 Dec 2026, 10:00 IST",
+    );
+    expect(verified).not.toContain("Needs manual review");
+
+    const unsupported = await build(
+      {
+        title: "Workshop",
+        date: "2026-12-05",
+        time: "09:00",
+        evidence: [wrong],
+      },
+      wrong,
+    );
+    expect(unsupported).toContain("Needs manual review");
+    expect(unsupported).toContain(shared);
+    expect(unsupported).not.toMatch(/Lab A|Create reminder:/);
   });
   it("keeps ordinary student enrolment instructions out of roster handling", async () => {
     const text =
