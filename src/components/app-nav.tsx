@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { House } from "lucide-react";
 import type { SVGProps } from "react";
 
 import { cn } from "@/lib/utils";
@@ -82,6 +83,7 @@ function CardsIcon(props: SVGProps<SVGSVGElement>) {
  * same "hidden, not deleted" reasoning as the pages themselves.
  */
 const PRIMARY_ITEMS: NavItem[] = [
+  { href: "/home", label: "Home", icon: (props) => <House {...props} /> },
   { href: "/cards", label: "Cards", icon: CardsIcon },
   { href: "/calendar", label: "Calendar", icon: CalendarIcon },
   { href: "/log", label: "Log", icon: LogIcon },
@@ -154,7 +156,7 @@ export function BottomNav() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[hsl(var(--line))] bg-[hsl(var(--surface))] sm:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <ul className="grid grid-cols-3">
+      <ul className="grid grid-cols-4">
         {PRIMARY_ITEMS.map((item) => {
           const active = isActive(pathname, item.href);
           return (

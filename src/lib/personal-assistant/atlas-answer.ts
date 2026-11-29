@@ -81,6 +81,7 @@ export async function answerAtlas(
   now: Date,
   limit = 6,
   after?: string,
+  web = false,
 ): Promise<{
   text: string;
   context: AtlasRef[];
@@ -150,7 +151,7 @@ export async function answerAtlas(
   }
   if (left > 0)
     lines.push(
-      `${left} more Atlas records. Say “Continue Atlas” to see the next set.`,
+      `${left} more Atlas records.${web ? "" : " Say “Continue Atlas” to see the next set."}`,
     );
   return {
     text: [...lines, ...new Set(notes)].join("\n"),
