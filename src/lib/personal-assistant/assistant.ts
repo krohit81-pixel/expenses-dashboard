@@ -60,6 +60,11 @@ const dateTime = new Intl.DateTimeFormat("en-IN", {
 const source = (ref: MailRef) =>
   `${ref.mailbox} · ${ref.sender} · ${dateTime.format(new Date(ref.received))} IST`;
 
+const quotaNotice =
+  "Gemini’s shared quota is temporarily unavailable. The assistant pauses for an hour before trying again.";
+const isGeminiQuotaError = (error: unknown) =>
+  error instanceof Error && /^Gemini API returned 429:/.test(error.message);
+
 async function askJson<T>(
   key: string,
   schema: z.ZodType<T>,
@@ -160,7 +165,8 @@ async function searchBoth(
         })),
       },
     );
-  } catch {
+  } catch (error) {
+    if (isGeminiQuotaError(error)) throw error;
     return {
       text: `${coverage}\nI couldn’t classify the notices. Try a narrower search.`,
       context: [],
@@ -345,9 +351,9 @@ export async function handlePersonalAssistant(input: Request) {
     );
     return;
   }
-  const key = serverEnv.PERSONAL_ASSISTANT_GEMINI_API_KEY;
-  if (!key || key === serverEnv.GEMINI_API_KEY) {
-    await send("The assistant’s separate AI quota is not configured yet.");
+  const key = serverEnv.GEMINI_API_KEY;
+  if (!key) {
+    await send("Atlas’s Gemini connection is unavailable.");
     return;
   }
   const db = createServiceClient();
@@ -371,6 +377,7 @@ export async function handlePersonalAssistant(input: Request) {
     const notice: Record<string, string> = {
       busy: "I’m still working on your previous request.",
       limit: "The assistant’s daily limit is reached. Try again tomorrow.",
+      quota_cooldown: quotaNotice,
       school_window:
         "School Mails has priority right now. Try again after 4:30 a.m. IST.",
     };
@@ -381,6 +388,7 @@ export async function handlePersonalAssistant(input: Request) {
   let preferences = state.data.preferences ?? [];
   const context = state.data.context ?? [];
   let nextContext: MailRef[] | undefined;
+  let quotaUntil: string | undefined;
   try {
     const text = redactMailText(input.text.trim()).slice(0, 1000);
     // Only a direct request can change preferences; model output cannot.
@@ -424,14 +432,22 @@ export async function handlePersonalAssistant(input: Request) {
     if (written.error || !written.data)
       throw new Error("Assistant state changed");
     await send(response);
-  } catch {
-    await send(
-      "I couldn’t complete that email request. Try again with a narrower date range or a specific email.",
-    );
+  } catch (error) {
+    if (isGeminiQuotaError(error)) {
+      quotaUntil = new Date(Date.now() + 60 * 60_000).toISOString();
+      await send(quotaNotice);
+    } else {
+      await send(
+        "I couldn’t complete that email request. Try again with a narrower date range or a specific email.",
+      );
+    }
   } finally {
     await db
       .from("personal_assistant_state")
-      .update({ lease_until: new Date().toISOString() })
+      .update({
+        lease_until: new Date().toISOString(),
+        ...(quotaUntil ? { quota_until: quotaUntil } : {}),
+      })
       .eq("chat_id", input.chatId)
       .eq("telegram_user_id", input.userId)
       .eq("last_message_id", input.messageId);

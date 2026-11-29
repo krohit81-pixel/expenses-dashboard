@@ -1758,6 +1758,7 @@ export type Database = {
         Row: {
           chat_id: string; telegram_user_id: string; last_message_id: number;
           lease_until: string; budget_day: string; requests: number;
+          quota_until: string | null;
           preferences: Json; context: Json; context_expires: string | null;
         };
         Insert: {
@@ -1767,7 +1768,7 @@ export type Database = {
         };
         Update: {
           preferences?: Json; context?: Json; context_expires?: string | null;
-          lease_until?: string;
+          lease_until?: string; quota_until?: string | null;
         };
         Relationships: [];
       };

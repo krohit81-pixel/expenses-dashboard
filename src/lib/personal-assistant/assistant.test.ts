@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   env: {
     PERSONAL_ASSISTANT_CHAT_ID: "-123",
     PERSONAL_ASSISTANT_USER_ID: "321",
-    PERSONAL_ASSISTANT_GEMINI_API_KEY: "assistant-key",
     GEMINI_API_KEY: "school-key",
   },
 }));
@@ -56,7 +55,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-29T04:00:00Z"));
-  mocks.env.PERSONAL_ASSISTANT_GEMINI_API_KEY = "assistant-key";
   mocks.send.mockResolvedValue({ ok: true });
   mocks.update.mockImplementation(() => {
     const chain = {
@@ -81,15 +79,27 @@ it("keeps unauthorized requests and the school window away from the model and ma
   for (const mock of [mocks.rpc, mocks.model, mocks.search, mocks.read])
     expect(mock).not.toHaveBeenCalled();
 });
-it("refuses to use the school model key or replay a claimed request", async () => {
-  mocks.env.PERSONAL_ASSISTANT_GEMINI_API_KEY = "school-key";
-  await handlePersonalAssistant(request);
-  expect(mocks.rpc).not.toHaveBeenCalled();
-  mocks.env.PERSONAL_ASSISTANT_GEMINI_API_KEY = "assistant-key";
+it("does not replay a claimed request", async () => {
   mocks.rpc.mockResolvedValue({ data: { status: "duplicate" } });
   await handlePersonalAssistant(request);
   expect(mocks.model).not.toHaveBeenCalled();
   expect(mocks.search).not.toHaveBeenCalled();
+});
+it("records a Gemini 429 without retrying and honors the persisted cooldown", async () => {
+  claim();
+  mocks.model.mockRejectedValueOnce(
+    new Error("Gemini API returned 429: quota exceeded"),
+  );
+  await handlePersonalAssistant(request);
+  expect(mocks.model).toHaveBeenCalledTimes(1);
+  expect(mocks.search).not.toHaveBeenCalled();
+  expect(mocks.update.mock.calls[0][0]).toMatchObject({
+    quota_until: "2026-11-29T05:00:00.000Z",
+  });
+  expect(mocks.send.mock.calls[0][1].body).toContain("pauses for an hour");
+  mocks.rpc.mockResolvedValue({ data: { status: "quota_cooldown" } });
+  await handlePersonalAssistant({ ...request, messageId: 26 });
+  expect(mocks.model).toHaveBeenCalledTimes(1);
 });
 it("reports partial mailbox coverage and grounds a deadline in the returned email", async () => {
   claim();
@@ -124,7 +134,7 @@ it("reports partial mailbox coverage and grounds a deadline in the returned emai
   });
   await handlePersonalAssistant(request);
   expect(mocks.search).toHaveBeenCalledTimes(2);
-  expect(mocks.model.mock.calls.every(([key]) => key === "assistant-key")).toBe(
+  expect(mocks.model.mock.calls.every(([key]) => key === "school-key")).toBe(
     true,
   );
   const body = mocks.send.mock.calls.map((call) => call[1].body).join("");

@@ -3,6 +3,7 @@ create table finance.personal_assistant_state (
   telegram_user_id text not null,
   last_message_id bigint not null,
   lease_until timestamptz not null,
+  quota_until timestamptz,
   budget_day date not null,
   requests integer not null check (requests between 1 and 12),
   preferences jsonb not null default '[]'::jsonb,
@@ -37,6 +38,7 @@ begin
       requests = case when s.budget_day = excluded.budget_day then s.requests + 1 else 1 end,
       context = case when s.context_expires > t then s.context else '[]'::jsonb end
   where s.last_message_id < p_message_id and s.lease_until <= t
+    and (s.quota_until is null or s.quota_until <= t)
     and (s.budget_day <> local_time::date or s.requests < 12)
   returning * into state;
   if found then
@@ -48,6 +50,7 @@ begin
   return jsonb_build_object('status',case
     when state.last_message_id >= p_message_id then 'duplicate'
     when state.lease_until > t then 'busy'
+    when state.quota_until > t then 'quota_cooldown'
     else 'limit' end);
 end;
 $$;
