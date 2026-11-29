@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   model: vi.fn(),
+  atlas: vi.fn(),
   read: vi.fn(),
   search: vi.fn(),
   rpc: vi.fn(),
@@ -28,7 +29,14 @@ vi.mock("./mailbox", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./mailbox")>()),
   searchInbox: mocks.search,
   readReferencedMail: mocks.read,
+  readInboxBodies: async (_: string, refs: unknown[]) =>
+    new Map(
+      await Promise.all(
+        refs.map(async (ref) => [ref, await mocks.read(ref)] as const),
+      ),
+    ),
 }));
+vi.mock("./atlas-data", () => ({ readAtlas: mocks.atlas }));
 import { handlePersonalAssistant } from "./assistant";
 import { inboxRange } from "./intent";
 import { redactMailText } from "./privacy";
@@ -76,7 +84,13 @@ it("keeps unauthorized requests and the school window away from the model and ma
   vi.setSystemTime(new Date("2026-11-28T22:30:00Z"));
   await handlePersonalAssistant(request);
   expect(mocks.send.mock.calls[0][1].body).toContain("4:30 a.m. IST");
-  for (const mock of [mocks.rpc, mocks.model, mocks.search, mocks.read])
+  for (const mock of [
+    mocks.rpc,
+    mocks.model,
+    mocks.search,
+    mocks.read,
+    mocks.atlas,
+  ])
     expect(mock).not.toHaveBeenCalled();
 });
 it("does not replay a claimed request", async () => {
@@ -183,4 +197,92 @@ it("uses exact IST boundaries and masks split-line secrets and financial numbers
       "Your OTP:\n123456\nCard number: 4111 1111 1111 1111\nPay by 5 Dec.",
     ),
   ).not.toMatch(/123456|4111/);
+});
+
+it("answers an unambiguous calendar request in IST without Gemini", async () => {
+  vi.setSystemTime(new Date("2026-11-28T20:00:00Z"));
+  claim();
+  mocks.atlas.mockResolvedValue({ items: [], notes: [] });
+  await handlePersonalAssistant({
+    ...request,
+    text: "What's on my calendar tomorrow?",
+  });
+  expect(mocks.atlas).toHaveBeenCalledWith(
+    { tool: "calendar", from: "2026-11-30", through: "2026-11-30" },
+    expect.any(Date),
+  );
+  expect(mocks.model).not.toHaveBeenCalled();
+  expect(mocks.search).not.toHaveBeenCalled();
+});
+
+it("reviews Atlas and inboxes together, applies preferences and offers the next inbox set", async () => {
+  mocks.rpc.mockResolvedValue({
+    data: {
+      status: "claimed",
+      preferences: ["Routine card receipts are routine."],
+      context: [],
+    },
+  });
+  mocks.atlas.mockResolvedValue({
+    notes: [],
+    items: [
+      {
+        key: "event",
+        label: "School meeting",
+        detail: "29 Nov · 09:00 IST",
+        source: "Atlas calendar",
+        attention: "upcoming",
+      },
+    ],
+  });
+  mocks.model.mockResolvedValueOnce(
+    JSON.stringify({
+      kind: "atlas",
+      queries: [
+        { tool: "calendar", from: "2026-11-29", through: "2026-11-29" },
+      ],
+      mail: { from: "2026-11-29", through: "2026-11-29" },
+    }),
+  );
+  mocks.model.mockResolvedValueOnce(
+    JSON.stringify({
+      items: Array.from({ length: 12 }, (_, i) => ({
+        id: i + 1,
+        category: "Routine",
+        summary: "Receipt",
+      })),
+    }),
+  );
+  const refs = Array.from({ length: 13 }, (_, i) => ({ ...ref, uid: i + 1 }));
+  mocks.search.mockImplementation(async (mailbox) => {
+    if (mailbox === "Gmail") throw Error("unavailable");
+    return { mailbox, total: 13, refs, limited: true };
+  });
+  mocks.read.mockResolvedValue({ ref, text: "Receipt", attachments: [] });
+  await handlePersonalAssistant(request);
+  const text = mocks.send.mock.calls.map((call) => call[1].body).join("");
+  expect(text).toContain("School meeting");
+  expect(text).toContain("Gmail unavailable");
+  expect(text).toContain("1 retrieved match is still unclassified");
+  expect(text).toContain("Mailbox search returned a limited sample");
+  expect(mocks.model).toHaveBeenCalledTimes(2);
+  expect(mocks.model.mock.calls[1][1]).toContain(
+    "Routine card receipts are routine.",
+  );
+  const context = mocks.update.mock.calls[0][0].context;
+  expect(context.map((entry: { kind?: string }) => entry.kind)).toEqual([
+    "atlas",
+    "inbox-page",
+  ]);
+  claim(context);
+  mocks.model.mockResolvedValueOnce(
+    '{"items":[{"id":1,"category":"Routine","summary":"Receipt"}]}',
+  );
+  await handlePersonalAssistant({
+    ...request,
+    messageId: 26,
+    text: "Continue inbox",
+  });
+  expect(mocks.model).toHaveBeenCalledTimes(3);
+  expect(mocks.read).toHaveBeenLastCalledWith(refs[12]);
 });

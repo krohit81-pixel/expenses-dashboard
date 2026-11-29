@@ -27,7 +27,7 @@ vi.mock("@/lib/env/server", () => ({
     GMAIL_APP_PASSWORD: "test",
   },
 }));
-import { readReferencedMail, searchInbox } from "./mailbox";
+import { readInboxBodies, readReferencedMail, searchInbox } from "./mailbox";
 beforeEach(() => {
   vi.resetAllMocks();
   client.getMailboxLock.mockResolvedValue({ release: vi.fn() });
@@ -105,4 +105,34 @@ it("opens only the selected plain-text attachment and scrubs authentication data
   );
   expect(result.text).toContain("Payment due tomorrow.");
   expect(result.text).not.toContain("123456");
+});
+
+it("reads multiple candidate bodies using one read-only session and skips foreign or invalid references", async () => {
+  client.fetchOne.mockResolvedValue({
+    envelope: { subject: "Notice" },
+    bodyStructure: { type: "text/plain", part: "1" },
+  });
+  client.download.mockImplementation(async () => ({
+    meta: { charset: "utf-8" },
+    content: Readable.from([Buffer.from("Please respond by Friday.")]),
+  }));
+  const ref = {
+    mailbox: "Yahoo" as const,
+    uid: 9,
+    uidValidity: "22",
+    sender: "bank@example.test",
+    subject: "Notice",
+    received: "2026-11-28T19:00:00Z",
+  };
+  const bodies = await readInboxBodies("Yahoo", [
+    ref,
+    { ...ref, uid: 10 },
+    { ...ref, uid: 11, uidValidity: "23" },
+    { ...ref, uid: 12, mailbox: "Gmail" },
+  ]);
+  expect([...bodies.keys()].map((item) => item.uid)).toEqual([9, 10]);
+  expect(client.getMailboxLock).toHaveBeenCalledExactlyOnceWith("INBOX", {
+    readOnly: true,
+  });
+  expect(client.download).toHaveBeenCalledTimes(2);
 });

@@ -184,127 +184,153 @@ async function download(
   };
 }
 
+/** Reuse one read-only inbox session for the bounded review batch. */
+export async function readInboxBodies(mailbox: Mailbox, refs: MailRef[]) {
+  const bodies = new Map<MailRef, MailDetail>();
+  if (!refs.length) return bodies;
+  try {
+    await readMailbox(mailbox, async (client, validity) => {
+      for (const ref of refs) {
+        if (ref.mailbox !== mailbox || ref.uidValidity !== validity) continue;
+        try {
+          const detail = await readMail(client, ref);
+          if (detail.text) bodies.set(ref, detail);
+        } catch {
+          if (!client.usable) break;
+        }
+      }
+    });
+  } catch {
+    // Return any bodies obtained before the connection failed. The digest
+    // reports how many candidates could only be reviewed from headers.
+  }
+  return bodies;
+}
+
 export async function readReferencedMail(
   ref: MailRef,
   attachmentIndex?: number,
 ): Promise<MailDetail> {
   return readMailbox(ref.mailbox, async (client, validity) => {
     if (validity !== ref.uidValidity) throw new Error("Mailbox changed");
-    const result = await client.fetchOne(
-      String(ref.uid),
-      { bodyStructure: true, envelope: true },
-      { uid: true },
+    return readMail(client, ref, attachmentIndex);
+  });
+}
+
+async function readMail(
+  client: ImapFlow,
+  ref: MailRef,
+  attachmentIndex?: number,
+): Promise<MailDetail> {
+  const result = await client.fetchOne(
+    String(ref.uid),
+    { bodyStructure: true, envelope: true },
+    { uid: true },
+  );
+  if (!result || isSensitiveMail(result.envelope?.subject ?? ""))
+    throw new Error("Message unavailable");
+  const parts = attachmentParts(result.bodyStructure);
+  const attachments = parts
+    .slice(0, 8)
+    .map((part) =>
+      clean(
+        part.dispositionParameters?.filename ||
+          part.parameters?.name ||
+          part.type,
+        100,
+      ),
     );
-    if (!result || isSensitiveMail(result.envelope?.subject ?? ""))
-      throw new Error("Message unavailable");
-    const parts = attachmentParts(result.bodyStructure);
-    const attachments = parts
-      .slice(0, 8)
-      .map((part) =>
-        clean(
-          part.dispositionParameters?.filename ||
-            part.parameters?.name ||
-            part.type,
-          100,
-        ),
-      );
-    if (attachmentIndex !== undefined) {
-      if (!attachments.length)
-        return {
-          ref,
-          text: "",
-          attachments,
-          attachmentNote: "This email has no attachments I can inspect.",
-        };
-      if (attachmentIndex === 0 && attachments.length !== 1)
-        return {
-          ref,
-          text: "",
-          attachments,
-          attachmentNote: "Which attachment should I read?",
-        };
-      const part = parts[attachmentIndex === 0 ? 0 : attachmentIndex - 1];
-      if (
-        !part?.part ||
-        !["application/pdf", "text/plain"].includes(part.type.toLowerCase())
-      )
-        return {
-          ref,
-          text: "",
-          attachments,
-          attachmentNote:
-            "I can read text PDFs and plain-text attachments. Images and scans need manual review.",
-        };
-      // BODYSTRUCTURE size is MIME-encoded. Enforce the decoded cap too.
-      if (part.size && part.size > FILE_LIMIT * 1.4)
+  if (attachmentIndex !== undefined) {
+    if (!attachments.length)
+      return {
+        ref,
+        text: "",
+        attachments,
+        attachmentNote: "This email has no attachments I can inspect.",
+      };
+    if (attachmentIndex === 0 && attachments.length !== 1)
+      return {
+        ref,
+        text: "",
+        attachments,
+        attachmentNote: "Which attachment should I read?",
+      };
+    const part = parts[attachmentIndex === 0 ? 0 : attachmentIndex - 1];
+    if (
+      !part?.part ||
+      !["application/pdf", "text/plain"].includes(part.type.toLowerCase())
+    )
+      return {
+        ref,
+        text: "",
+        attachments,
+        attachmentNote:
+          "I can read text PDFs and plain-text attachments. Images and scans need manual review.",
+      };
+    // BODYSTRUCTURE size is MIME-encoded. Enforce the decoded cap too.
+    if (part.size && part.size > FILE_LIMIT * 1.4)
+      return {
+        ref,
+        text: "",
+        attachments,
+        attachmentNote: "This attachment exceeds the reading limit.",
+      };
+    try {
+      const file = await download(client, ref.uid, part, FILE_LIMIT);
+      if (file.truncated)
         return {
           ref,
           text: "",
           attachments,
           attachmentNote: "This attachment exceeds the reading limit.",
         };
-      try {
-        const file = await download(client, ref.uid, part, FILE_LIMIT);
-        if (file.truncated)
-          return {
-            ref,
-            text: "",
-            attachments,
-            attachmentNote: "This attachment exceeds the reading limit.",
-          };
-        const pdf = part.type.toLowerCase() === "application/pdf";
-        if (pdf && !file.bytes.subarray(0, 5).equals(Buffer.from("%PDF-")))
-          throw new Error("Invalid PDF");
-        const text = redactMailText(
-          pdf
-            ? (await extractPdfText(file.bytes, undefined, { maxPages: 10 }))
-                .text
-            : bodyText(file.bytes, file.charset, false),
-        ).trim();
-        return {
-          ref,
-          text: text.slice(0, 9000),
-          attachments,
-          attachmentNote:
-            text.length > 9000
-              ? "I could review only the first part of the attachment."
-              : text
-                ? undefined
-                : "No readable text was found. The attachment may be a scan.",
-        };
-      } catch {
-        return {
-          ref,
-          text: "",
-          attachments,
-          attachmentNote:
-            "I could not read that attachment. It may be locked, damaged, or exceed 10 PDF pages.",
-        };
-      }
-    }
-    const part = selectBody(result.bodyStructure);
-    if (!part)
+      const pdf = part.type.toLowerCase() === "application/pdf";
+      if (pdf && !file.bytes.subarray(0, 5).equals(Buffer.from("%PDF-")))
+        throw new Error("Invalid PDF");
+      const text = redactMailText(
+        pdf
+          ? (await extractPdfText(file.bytes, undefined, { maxPages: 10 })).text
+          : bodyText(file.bytes, file.charset, false),
+      ).trim();
+      return {
+        ref,
+        text: text.slice(0, 9000),
+        attachments,
+        attachmentNote:
+          text.length > 9000
+            ? "I could review only the first part of the attachment."
+            : text
+              ? undefined
+              : "No readable text was found. The attachment may be a scan.",
+      };
+    } catch {
       return {
         ref,
         text: "",
         attachments,
-        attachmentNote: "No readable message body was found.",
+        attachmentNote:
+          "I could not read that attachment. It may be locked, damaged, or exceed 10 PDF pages.",
       };
-    const file = await download(client, ref.uid, part, BODY_LIMIT);
-    const text = redactMailText(
-      bodyText(
-        file.bytes,
-        file.charset,
-        part.type.toLowerCase() === "text/html",
-      ),
-    ).slice(0, 9000);
+    }
+  }
+  const part = selectBody(result.bodyStructure);
+  if (!part)
     return {
       ref,
-      text,
+      text: "",
       attachments,
-      attachmentNote: file.truncated
-        ? "The email body was truncated."
-        : undefined,
+      attachmentNote: "No readable message body was found.",
     };
-  });
+  const file = await download(client, ref.uid, part, BODY_LIMIT);
+  const text = redactMailText(
+    bodyText(file.bytes, file.charset, part.type.toLowerCase() === "text/html"),
+  ).slice(0, 9000);
+  return {
+    ref,
+    text,
+    attachments,
+    attachmentNote: file.truncated
+      ? "The email body was truncated."
+      : undefined,
+  };
 }
