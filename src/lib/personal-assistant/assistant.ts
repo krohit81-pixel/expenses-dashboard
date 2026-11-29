@@ -661,7 +661,7 @@ export async function handlePersonalAssistant(input: Request) {
       await send(quotaNotice);
     } else {
       await send(
-        "I couldn’t complete that email request. Try again with a narrower date range or a specific email.",
+        "I couldn’t complete that Atlas request. Try asking for one specific card, event, or email.",
       );
     }
   } finally {
