@@ -37,7 +37,10 @@ vi.mock("./mailbox", async (importOriginal) => ({
     ),
 }));
 vi.mock("./atlas-data", () => ({ readAtlas: mocks.atlas }));
-import { handlePersonalAssistant } from "./assistant";
+import {
+  generateFiveDayPriorities,
+  handlePersonalAssistant,
+} from "./assistant";
 import { inboxRange } from "./intent";
 import { redactMailText } from "./privacy";
 
@@ -317,4 +320,36 @@ it("looks up the latest named card statement from Atlas without Gemini or IMAP",
   expect(mocks.model).not.toHaveBeenCalled();
   expect(mocks.search).not.toHaveBeenCalled();
   expect(mocks.send.mock.calls[0][1].body).toContain("due 7 Dec 2026");
+});
+
+it("reviews exactly five IST calendar days and reuses PA sources without sending Telegram", async () => {
+  mocks.atlas.mockResolvedValue({ items: [], notes: [] });
+  mocks.search.mockResolvedValue({
+    mailbox: "Yahoo",
+    total: 0,
+    refs: [],
+    limited: false,
+  });
+  const now = new Date("2026-11-29T20:00:00Z");
+  const result = await generateFiveDayPriorities("school-key", [], now);
+  expect(result.day_from).toBe("2026-11-30");
+  expect(result.day_through).toBe("2026-12-04");
+  expect(mocks.atlas.mock.calls.map(([query]) => query.tool)).toEqual([
+    "calendar",
+    "obligations",
+    "cards",
+    "school",
+  ]);
+  expect(mocks.search).toHaveBeenCalledTimes(2);
+  expect(mocks.send).not.toHaveBeenCalled();
+  expect(mocks.model).not.toHaveBeenCalled();
+});
+
+it("fails a web refresh when both inboxes are unavailable so the last report can be kept", async () => {
+  mocks.atlas.mockResolvedValue({ items: [], notes: [] });
+  mocks.search.mockRejectedValue(new Error("unavailable"));
+  await expect(
+    generateFiveDayPriorities("school-key", [], new Date()),
+  ).rejects.toThrow("Both inboxes are unavailable");
+  expect(mocks.send).not.toHaveBeenCalled();
 });

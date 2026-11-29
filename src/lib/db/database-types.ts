@@ -1754,6 +1754,12 @@ export type Database = {
       };
       // lead_time_unit hand-added (v3.2.2) — see
       // 20260822102845_add_hourly_reminders.sql.
+      atlas_home_priorities: {
+        Row: { user_id: string; generated_at: string; day_from: string; day_through: string; report: string };
+        Insert: { user_id: string; generated_at: string; day_from: string; day_through: string; report: string };
+        Update: { generated_at?: string; day_from?: string; day_through?: string; report?: string };
+        Relationships: [];
+      };
       personal_assistant_state: {
         Row: {
           chat_id: string; telegram_user_id: string; last_message_id: number;
@@ -1840,6 +1846,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      claim_atlas_home_priorities: {
+        Args: { p_chat_id: string; p_telegram_user_id: string };
+        Returns: Json;
+      };
       claim_personal_assistant_request: {
         Args: { p_chat_id: string; p_telegram_user_id: string; p_message_id: number };
         Returns: Json;

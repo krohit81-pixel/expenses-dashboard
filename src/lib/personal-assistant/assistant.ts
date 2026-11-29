@@ -33,6 +33,7 @@ import {
   atlasRef,
   inboxPage,
   simpleAtlasQuery,
+  shiftDay,
   type InboxPage,
   type AtlasRef,
 } from "./atlas-intent";
@@ -91,7 +92,7 @@ const source = (ref: MailRef) =>
 
 const quotaNotice =
   "Gemini’s shared quota is temporarily unavailable. The assistant pauses for an hour before trying again.";
-const isGeminiQuotaError = (error: unknown) =>
+export const isGeminiQuotaError = (error: unknown) =>
   error instanceof Error && /^Gemini API returned 429:/.test(error.message);
 
 async function askJson<T>(
@@ -126,11 +127,18 @@ async function searchBoth(
   preferences: string[],
   range: { start: Date; end: Date },
   sender?: string,
-  options: { after?: string; indexOffset?: number; atlas?: AtlasItem[] } = {},
+  options: {
+    after?: string;
+    indexOffset?: number;
+    atlas?: AtlasItem[];
+    web?: boolean;
+  } = {},
 ) {
   const results = await Promise.allSettled(
     mailboxNames.map((mailbox) => searchInbox(mailbox, range, sender)),
   );
+  if (options.web && results.every((entry) => entry.status === "rejected"))
+    throw new Error("Both inboxes are unavailable.");
   const coverage = results
     .map((entry, i) =>
       entry.status === "rejected"
@@ -211,7 +219,7 @@ Inbox results changed. Please run the review again from the beginning.`,
       },
     );
   } catch (error) {
-    if (isGeminiQuotaError(error)) throw error;
+    if (options.web || isGeminiQuotaError(error)) throw error;
     return {
       text: `${coverage}\nI couldn’t classify the notices. Try a narrower search.`,
       context: [],
@@ -221,11 +229,13 @@ Inbox results changed. Please run the review again from the beginning.`,
     byId.items.length !== candidates.length ||
     new Set(byId.items.map((item) => item.id)).size !== candidates.length ||
     byId.items.some((item) => item.id < 1 || item.id > candidates.length)
-  )
+  ) {
+    if (options.web) throw new Error("Inbox classification was incomplete.");
     return {
       text: `${coverage}\nThe classification was incomplete. Try a narrower search.`,
       context: [],
     };
+  }
   const displayed: MailRef[] = [];
   const lines = [
     coverage,
@@ -323,13 +333,15 @@ Inbox results changed. Please run the review again from the beginning.`,
       : undefined;
   if (page)
     lines.push(
-      `${unclassified} retrieved ${unclassified === 1 ? "match is" : "matches are"} still unclassified. Say “Continue inbox” for the next set.`,
+      `${unclassified} retrieved ${unclassified === 1 ? "match is" : "matches are"} still unclassified.${options.web ? "" : " Say “Continue inbox” for the next set."}`,
     );
   if (
     results.some((entry) => entry.status === "fulfilled" && entry.value.limited)
   )
     lines.push(
-      "Mailbox search returned a limited sample. Use a narrower date range or sender to check beyond it.",
+      options.web
+        ? "Mailbox search returned a limited sample."
+        : "Mailbox search returned a limited sample. Use a narrower date range or sender to check beyond it.",
     );
   return { text: lines.join("\n"), context: displayed, page };
 }
@@ -524,6 +536,44 @@ async function answerRequest(
   return {
     text: `${plan.kind === "draft" ? "Draft reply\n" : ""}${heading}\n${response.answer}${detail.attachmentNote ? "\n" + detail.attachmentNote : ""}${plan.kind === "detail" ? attachmentList : ""}`,
     context: selected,
+  };
+}
+
+export async function generateFiveDayPriorities(
+  key: string,
+  preferences: string[],
+  now: Date,
+) {
+  const day_from = indiaDay(now);
+  const day_through = shiftDay(day_from, 4);
+  const scope = { from: day_from, through: day_through };
+  const atlas = await answerAtlas(
+    [
+      { tool: "calendar", ...scope },
+      { tool: "obligations", ...scope },
+      { tool: "cards", ...scope, mode: "upcoming" },
+      { tool: "school", ...scope, mode: "upcoming" },
+    ],
+    now,
+    12,
+    undefined,
+    true,
+  );
+  const range = inboxRange(shiftDay(day_from, -4), day_from, now)!;
+  const email = await searchBoth(
+    key,
+    `Identify real actions, deadlines and commitments for ${day_from} through ${day_through} (Asia/Kolkata). Include unresolved urgent actions. Group routine and out-of-window notices. Do not infer that a bill remains unpaid from a notice alone.`,
+    preferences,
+    range,
+    undefined,
+    { atlas: atlas.evidence, web: true, indexOffset: atlas.context.length },
+  );
+  return {
+    day_from,
+    day_through,
+    report: redactMailText(
+      `Atlas records\n${atlas.text}\n\nInbox review\n${email.text}`,
+    ),
   };
 }
 

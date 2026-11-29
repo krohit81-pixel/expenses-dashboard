@@ -4,7 +4,6 @@ import {
   GraduationCap,
   ListTree,
   LogOut,
-  Mail,
   Settings,
   Sparkles,
   Store,
@@ -71,13 +70,6 @@ const ITEMS = [
     label: "Exam library",
     description: "Manage papers, mark schemes and inserts for Ahaana.",
     icon: GraduationCap,
-  },
-  {
-    href: "/school-mails",
-    label: "School mails",
-    description:
-      "Daily school email reports shared with Telegram — last 10 days.",
-    icon: Mail,
   },
   {
     href: "/settings",
