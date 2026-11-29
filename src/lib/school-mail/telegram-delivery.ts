@@ -1,3 +1,5 @@
+import { schoolDigestHtml } from "./telegram-digest";
+
 /** One confirmed Bot API send. Caller persists the durable delivery claim and
  * treats every thrown error as uncertain, without automatically retrying. */
 export async function sendSchoolReportPart(
@@ -17,7 +19,9 @@ export async function sendSchoolReportPart(
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
         chat_id: target,
-        text: `${title}\n${body}`,
+        ...(title
+          ? { text: schoolDigestHtml(title, body), parse_mode: "HTML" }
+          : { text: body }),
         link_preview_options: { is_disabled: true },
       }),
     },

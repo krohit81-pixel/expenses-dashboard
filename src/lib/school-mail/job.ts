@@ -1,6 +1,9 @@
 import type { ReportWindow } from "./report";
 import { dailyWindow, reportChunks } from "./report";
-import { formatTelegramSchoolDigest } from "./telegram-digest";
+import {
+  splitTelegramSchoolDigest,
+  isTelegramSchoolReminderCommand,
+} from "./telegram-digest";
 export type ReportStatus =
   "preparing" | "ready" | "sending" | "sent" | "failed" | "uncertain";
 export interface ReportRecord {
@@ -81,7 +84,8 @@ export async function runReportJob(
         start: new Date(record.window_start),
         end: new Date(end),
       });
-      const chunks = reportChunks(formatTelegramSchoolDigest(report));
+      const { digest, commands } = splitTelegramSchoolDigest(report, now);
+      const chunks = [...reportChunks(digest), ...commands];
       if (!chunks.length) throw new Error("Empty report");
       if (
         !(await deps.store.update(end, "preparing", {
@@ -128,10 +132,13 @@ export async function runReportJob(
           throw new Error("Delivery pause not saved");
         return { status: "paused" as const, parts: part };
       }
+      const chunk = record.chunks[part];
       const id = await deps.send(
         record.target,
-        `School mails (${part + 1}/${record.chunks.length})`,
-        record.chunks[part],
+        isTelegramSchoolReminderCommand(chunk)
+          ? ""
+          : `School mails (${part + 1}/${record.chunks.length})`,
+        chunk,
       );
       record.delivery_ids.push(id);
       if (
