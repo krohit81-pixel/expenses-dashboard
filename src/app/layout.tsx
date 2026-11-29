@@ -11,6 +11,10 @@ export const metadata: Metadata = {
     template: "%s | Atlas",
   },
   description: "A private personal finance dashboard.",
+  icons: {
+    icon: { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    apple: { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+  },
   // NOT `manifest` here (or `app/manifest.ts` as a route file — see
   // public/manifest.webmanifest instead) — v3.4.3 found, the hard way,
   // that Next.js auto-injects a `<link rel="manifest">` from an
