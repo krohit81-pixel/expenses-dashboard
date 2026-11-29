@@ -336,10 +336,18 @@ it("reviews exactly five IST calendar days and reuses PA sources without sending
   expect(result.day_through).toBe("2026-12-04");
   expect(mocks.atlas.mock.calls.map(([query]) => query.tool)).toEqual([
     "calendar",
-    "obligations",
     "cards",
     "school",
   ]);
+  expect(mocks.atlas).toHaveBeenCalledWith(
+    {
+      tool: "cards",
+      mode: "upcoming",
+      from: "2026-11-30",
+      through: "2026-12-04",
+    },
+    now,
+  );
   expect(mocks.search).toHaveBeenCalledTimes(2);
   expect(mocks.send).not.toHaveBeenCalled();
   expect(mocks.model).not.toHaveBeenCalled();

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ListChecks, Mail } from "lucide-react";
+import { SectionLinkIcon } from "@/features/home/SectionLinkIcon";
 import { Hero } from "@/components/ui/hero";
 import { ACCESS_COOKIE_NAME, verifyAccessToken } from "@/lib/access-gate";
 import { cn } from "@/lib/utils";
@@ -31,23 +31,26 @@ export default async function HomePage({
           aria-label="Home sections"
           className="grid grid-cols-2 gap-1 self-start rounded-[20px] bg-surface p-1 shadow-sm lg:grid-cols-1"
         >
-          {[
-            {
-              href: "/home",
-              label: "My Priorities",
-              icon: ListChecks,
-              active: priorities,
-            },
-            {
-              href: "/home?section=school",
-              label: "CNS School Report",
-              icon: Mail,
-              active: !priorities,
-            },
-          ].map(({ href, label, icon: Icon, active }) => (
+          {(
+            [
+              {
+                href: "/home",
+                label: "My Priorities",
+                section: "priorities",
+                active: priorities,
+              },
+              {
+                href: "/home?section=school",
+                label: "CNS School Report",
+                section: "school",
+                active: !priorities,
+              },
+            ] as const
+          ).map(({ href, label, section, active }) => (
             <Link
               key={href}
               href={href}
+              prefetch={false}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex min-h-12 items-center gap-2 rounded-2xl px-3 py-2 font-display text-sm font-semibold",
@@ -56,7 +59,7 @@ export default async function HomePage({
                   : "text-ink-soft hover:bg-bg",
               )}
             >
-              <Icon size={17} className="shrink-0" aria-hidden="true" />
+              <SectionLinkIcon section={section} />
               {label}
             </Link>
           ))}

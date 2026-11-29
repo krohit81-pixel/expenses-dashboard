@@ -550,7 +550,6 @@ export async function generateFiveDayPriorities(
   const atlas = await answerAtlas(
     [
       { tool: "calendar", ...scope },
-      { tool: "obligations", ...scope },
       { tool: "cards", ...scope, mode: "upcoming" },
       { tool: "school", ...scope, mode: "upcoming" },
     ],
@@ -562,7 +561,7 @@ export async function generateFiveDayPriorities(
   const range = inboxRange(shiftDay(day_from, -4), day_from, now)!;
   const email = await searchBoth(
     key,
-    `Identify real actions, deadlines and commitments for ${day_from} through ${day_through} (Asia/Kolkata). Include unresolved urgent actions. Group routine and out-of-window notices. Do not infer that a bill remains unpaid from a notice alone.`,
+    `Identify real actions, deadlines and commitments for ${day_from} through ${day_through} (Asia/Kolkata). Include unresolved urgent actions. Group routine and out-of-window notices, including card dues notices outside these dates. Flag genuine payment failures or security alerts separately. Do not infer that a bill remains unpaid from a notice alone.`,
     preferences,
     range,
     undefined,
