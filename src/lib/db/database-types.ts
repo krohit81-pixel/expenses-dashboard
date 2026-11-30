@@ -1754,6 +1754,23 @@ export type Database = {
       };
       // lead_time_unit hand-added (v3.2.2) — see
       // 20260822102845_add_hourly_reminders.sql.
+      work_daily_digest_deliveries: {
+        Row: {
+          user_id: string;
+          day_ist: string;
+          status: "sending" | "sent" | "failed" | "uncertain";
+          claimed_at: string;
+          finished_at: string | null;
+          provider_message_id: string | null;
+        };
+        Insert: { user_id: string; day_ist: string };
+        Update: {
+          status?: "sent" | "failed" | "uncertain";
+          finished_at?: string;
+          provider_message_id?: string | null;
+        };
+        Relationships: [];
+      };
       atlas_home_priorities: {
         Row: { user_id: string; generated_at: string; day_from: string; day_through: string; report: string };
         Insert: { user_id: string; generated_at: string; day_from: string; day_through: string; report: string };
