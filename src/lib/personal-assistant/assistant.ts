@@ -1,6 +1,7 @@
 import { isAssistantChat, isAssistantUser } from "./access";
 import "server-only";
 import { z } from "zod";
+import { answerWorkRequest, workConfirmation } from "@/features/work/telegram";
 import { callGemini } from "@/lib/ai/providers";
 import { createServiceClient } from "@/lib/supabase/service";
 import { serverEnv } from "@/lib/env/server";
@@ -45,7 +46,9 @@ type Request = {
   text: string;
 };
 const contextSchema = z
-  .array(z.union([mailRefSchema, atlasRef, atlasPage, inboxPage]))
+  .array(
+    z.union([mailRefSchema, atlasRef, atlasPage, inboxPage, workConfirmation]),
+  )
   .max(8);
 type Context = z.infer<typeof contextSchema>;
 const planSchema = z.union([
@@ -679,9 +682,38 @@ export async function handlePersonalAssistant(input: Request) {
       preferences = [...new Set([...preferences, remember.trim()])].slice(-6);
       response = "I saved that as an email preference.";
     } else {
-      const result = await answerRequest(key, text, preferences, context, now);
-      response = result.text;
-      nextContext = "context" in result ? result.context : undefined;
+      const pendingWork = context.find(
+        (entry) => "kind" in entry && entry.kind === "work-confirmation",
+      );
+      const work = await answerWorkRequest(
+        text,
+        pendingWork?.kind === "work-confirmation" ? pendingWork : undefined,
+        now,
+        `telegram-${input.chatId.slice(1)}-${input.messageId}`,
+      );
+      if (work) {
+        response = work.text;
+        if (work.confirmation !== undefined)
+          nextContext = [
+            ...context
+              .filter(
+                (entry) =>
+                  !("kind" in entry) || entry.kind !== "work-confirmation",
+              )
+              .slice(0, 7),
+            ...(work.confirmation ? [work.confirmation] : []),
+          ];
+      } else {
+        const result = await answerRequest(
+          key,
+          text,
+          preferences,
+          context,
+          now,
+        );
+        response = result.text;
+        nextContext = "context" in result ? result.context : undefined;
+      }
     }
     // Persist preference requests before promising success. Store only
     // references, never message bodies or drafted replies.

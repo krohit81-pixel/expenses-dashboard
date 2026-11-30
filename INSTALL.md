@@ -360,3 +360,26 @@ Submit, open the mark scheme, record a score out of 50, and download the
 annotated PDF. If in-browser inking is unavailable, download the original,
 annotate it with iPad Markup, then submit the attempt and attach the marked
 PDF. Exam Prep uses no AI provider.
+
+## Work — Mizuho
+
+The Home Work section requires the existing Atlas sign-in and a separate
+`WORK_KNOWLEDGE_ACCESS_PASSWORD` set as a server-side environment secret.
+Atlas PA uses the existing authorised Telegram chat and user IDs.
+
+Migration `20261130033725_create_private_work_knowledge.sql` records the
+migration already applied to vitals. Apply only the pending migration in
+each environment. The Work integration adds service-only functions in
+`finance` and keeps `work_knowledge` outside PostgREST’s exposed schemas.
+
+Knowledge imports can upsert by owner and stable record key. Use a distinct
+key for each meeting. For reliable linking, set `details.initiative_key`
+to an initiative record key and `details.stakeholders` to a list of names.
+For historical meetings, set `details.meeting_date` when known. The
+`as_of` field is the date the record was captured. Keep imported actions
+at `needs_review` when their status has yet to be confirmed. Imports that
+conflict with a tracked action’s manually set status, date or priority are
+flagged for review. Use the Work form to resolve those flags.
+
+Use synthetic records in the preview database. Preview and production
+runtime credentials should point to their intended environments.

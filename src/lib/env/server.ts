@@ -101,6 +101,7 @@ const serverEnvSchema = z.object({
   // failing to boot over an opt-in feature. Never exposed to the
   // client — only ever read server-side when actually sending.
   TELEGRAM_BOT_TOKEN: optionalEnvString(),
+  WORK_KNOWLEDGE_ACCESS_PASSWORD: optionalEnvString(),
   PERSONAL_ASSISTANT_CHAT_ID: optionalEnvString(),
   PERSONAL_ASSISTANT_USER_ID: optionalEnvString(),
   // Separate opt-in grocery bot; existing reminder credentials stay independent.
@@ -211,6 +212,7 @@ function parseServerEnv() {
     APP_ACCESS_PASSWORD: process.env.APP_ACCESS_PASSWORD,
     APP_SESSION_SECRET: process.env.APP_SESSION_SECRET,
     TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
+    WORK_KNOWLEDGE_ACCESS_PASSWORD: process.env.WORK_KNOWLEDGE_ACCESS_PASSWORD,
     PERSONAL_ASSISTANT_CHAT_ID: process.env.PERSONAL_ASSISTANT_CHAT_ID,
     PERSONAL_ASSISTANT_USER_ID: process.env.PERSONAL_ASSISTANT_USER_ID,
     TELEGRAM_GROCERY_BOT_TOKEN: process.env.TELEGRAM_GROCERY_BOT_TOKEN,
