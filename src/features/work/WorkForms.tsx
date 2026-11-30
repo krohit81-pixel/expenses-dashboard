@@ -1,43 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
-import { enterWork, saveWork } from "./actions";
+import { saveWork } from "./actions";
 import { stageLabel, statuses, type WorkRecord } from "./model";
 
 const field =
   "min-h-10 w-full rounded-lg border border-line bg-surface px-2.5 text-sm text-ink";
 const primary =
   "min-h-10 rounded-lg bg-accent px-3.5 text-sm font-semibold text-white disabled:opacity-60";
-
-export function WorkUnlock() {
-  const [result, action, pending] = useActionState(enterWork, "");
-  return (
-    <form
-      action={action}
-      className="space-y-3 rounded-2xl border border-line bg-surface p-5"
-    >
-      <label className="block text-sm font-semibold">
-        Work password
-        <input
-          autoComplete="current-password"
-          type="password"
-          name="password"
-          required
-          maxLength={512}
-          className={field + " mt-1"}
-        />
-      </label>
-      <button className={primary} disabled={pending}>
-        {pending ? "Unlocking…" : "Unlock Work"}
-      </button>
-      {result && (
-        <p role="alert" className="text-sm text-negative">
-          {result}
-        </p>
-      )}
-    </form>
-  );
-}
 
 export function WorkActionForm({
   record,

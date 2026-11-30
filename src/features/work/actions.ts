@@ -1,24 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
-import { lockWork, unlockWork, workAccess } from "./access";
+import { hasAtlasWorkAccess } from "./access";
 import { actionPatch, statuses } from "./model";
 import { updateWorkAction } from "./store";
 
-export async function enterWork(_state: string, form: FormData) {
-  if (!(await unlockWork(String(form.get("password") ?? ""))))
-    return "Work access could not be unlocked.";
-  redirect("/home/work");
-}
-export async function leaveWork() {
-  await lockWork();
-  redirect("/home/work");
-}
-
 export async function saveWork(_state: string, form: FormData) {
-  if (!(await workAccess()).work) return "Unlock Work to edit this action.";
+  if (!(await hasAtlasWorkAccess()))
+    return "Sign in to Atlas to edit this action.";
   const record = z.object({
     key: z.string().min(1).max(200),
     expected: z.iso.datetime({ offset: true }),

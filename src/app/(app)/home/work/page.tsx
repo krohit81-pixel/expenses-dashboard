@@ -4,9 +4,8 @@ import { redirect } from "next/navigation";
 import { Hero } from "@/components/ui/hero";
 import { RefreshOnShow } from "@/features/ahaana/components/RefreshOnShow";
 import { HomeSections } from "@/features/home/HomeSections";
-import { workAccess, workConfigured } from "@/features/work/access";
-import { leaveWork } from "@/features/work/actions";
-import { WorkActionForm, WorkUnlock } from "@/features/work/WorkForms";
+import { hasAtlasWorkAccess } from "@/features/work/access";
+import { WorkActionForm } from "@/features/work/WorkForms";
 import {
   initiativeMatches,
   sectionsFor,
@@ -18,7 +17,7 @@ import {
 } from "@/features/work/model";
 import { readWork } from "@/features/work/store";
 
-export const metadata: Metadata = { title: "Work — Mizuho" };
+export const metadata: Metadata = { title: "Mizuho Priorities" };
 const panel = "rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5";
 const field =
   "mt-1 min-h-10 w-full rounded-lg border border-line bg-surface px-2 text-sm text-ink";
@@ -142,11 +141,6 @@ async function WorkDashboard({
             Last knowledge update {localDate(data.latest)}
           </p>
         )}
-        <form action={leaveWork}>
-          <button className="rounded-lg border border-line bg-surface px-3 py-2 text-sm font-semibold">
-            Lock Work
-          </button>
-        </form>
       </div>
       <form
         action="/home/work"
@@ -341,8 +335,7 @@ export default async function WorkPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const access = await workAccess();
-  if (!access.atlas) redirect("/login?next=/home/work");
+  if (!(await hasAtlasWorkAccess())) redirect("/login?next=/home/work");
   return (
     <div>
       <Hero title="Home" />
@@ -350,17 +343,9 @@ export default async function WorkPage({
         work={
           <>
             <h2 className="font-display text-[1.65rem] font-extrabold leading-tight tracking-tight text-ink">
-              Work — Mizuho
+              Mizuho Priorities
             </h2>
-            {access.work ? (
-              <WorkDashboard query={await searchParams} />
-            ) : workConfigured() ? (
-              <WorkUnlock />
-            ) : (
-              <p className={panel + " text-sm text-ink-soft"}>
-                Work access needs to be configured for this environment.
-              </p>
-            )}
+            <WorkDashboard query={await searchParams} />
           </>
         }
       />

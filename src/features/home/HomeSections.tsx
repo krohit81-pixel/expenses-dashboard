@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 const sections = [
   { href: "/home", label: "My Priorities", icon: ListChecks },
   { href: "/home?section=school", label: "CNS School Report", icon: Mail },
-  { href: "/home/work", label: "Work — Mizuho", icon: BriefcaseBusiness },
+  { href: "/home/work", label: "Mizuho Priorities", icon: BriefcaseBusiness },
 ];
 
 export function HomeSections({
@@ -50,7 +50,7 @@ export function HomeSections({
     <div className="mx-auto grid max-w-6xl gap-5 p-5 sm:p-8 lg:grid-cols-[220px_minmax(0,1fr)]">
       <nav
         aria-label="Home sections"
-        className="grid grid-cols-3 gap-1 self-start rounded-[20px] bg-surface p-1 shadow-sm lg:grid-cols-1"
+        className="grid grid-cols-1 gap-1 self-start rounded-[20px] bg-surface p-1 shadow-sm"
       >
         {sections.map(({ href, label, icon: Icon }, index) => {
           const active = index === (workSelected ? 2 : schoolSelected ? 1 : 0);
@@ -61,7 +61,7 @@ export function HomeSections({
               aria-current={active ? "page" : undefined}
               onClick={(event) => select(event, href, active)}
               className={cn(
-                "flex min-h-12 items-center gap-2 rounded-2xl px-2 py-2 font-display text-xs font-semibold sm:px-3 sm:text-sm",
+                "flex min-h-11 items-center gap-2 rounded-2xl px-3 py-2 font-display text-sm font-semibold",
                 active
                   ? "bg-accent-soft text-accent"
                   : "text-ink-soft hover:bg-bg",

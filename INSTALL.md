@@ -361,11 +361,11 @@ annotated PDF. If in-browser inking is unavailable, download the original,
 annotate it with iPad Markup, then submit the attempt and attach the marked
 PDF. Exam Prep uses no AI provider.
 
-## Work — Mizuho
+## Mizuho Priorities
 
-The Home Work section requires the existing Atlas sign-in and a separate
-`WORK_KNOWLEDGE_ACCESS_PASSWORD` set as a server-side environment secret.
-Atlas PA uses the existing authorised Telegram chat and user IDs.
+The Home Mizuho Priorities section uses the existing Atlas sign-in. Anyone
+with that sign-in can access Work. Ahaana’s separate sign-in has no Work
+access. Atlas PA uses the existing authorised Telegram chat and user IDs.
 
 Migration `20261130033725_create_private_work_knowledge.sql` records the
 migration already applied to vitals. Apply only the pending migration in
