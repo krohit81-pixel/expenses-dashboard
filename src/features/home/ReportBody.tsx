@@ -45,6 +45,10 @@ function emphasized(text: string) {
   );
 }
 
+export function ReportEmphasis({ text }: { text: string }) {
+  return <>{emphasized(text)}</>;
+}
+
 type Block =
   | { kind: "heading" | "text" | "meta"; text: string }
   | {

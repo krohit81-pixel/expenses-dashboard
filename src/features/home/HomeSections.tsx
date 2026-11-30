@@ -67,9 +67,6 @@ export function HomeSections({
         })}
       </nav>
       <section hidden={schoolSelected} className="min-w-0 space-y-4">
-        <h2 className="font-display text-xl font-bold text-ink">
-          Priorities for the next 5 days
-        </h2>
         {priorities}
       </section>
       <section hidden={!schoolSelected} className="min-w-0 space-y-4">
