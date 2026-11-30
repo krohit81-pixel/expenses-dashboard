@@ -1846,6 +1846,14 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      atlas_work_read: {
+        Args: { p_user_id: string; p_kind: string; p_terms?: string[]; p_limit?: number; p_offset?: number; p_status?: string; p_priority?: number };
+        Returns: Json;
+      };
+      atlas_work_edit_action: {
+        Args: { p_user_id: string; p_record_key: string; p_expected: string | null; p_patch: Json; p_source: string };
+        Returns: Json;
+      };
       claim_atlas_home_priorities: {
         Args: { p_chat_id: string; p_telegram_user_id: string };
         Returns: Json;

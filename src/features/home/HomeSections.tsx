@@ -3,22 +3,27 @@
 import type { MouseEvent, ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ListChecks, Mail } from "lucide-react";
+import { BriefcaseBusiness, ListChecks, Mail } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const sections = [
   { href: "/home", label: "My Priorities", icon: ListChecks },
   { href: "/home?section=school", label: "CNS School Report", icon: Mail },
+  { href: "/home/work", label: "Mizuho Priorities", icon: BriefcaseBusiness },
 ];
 
 export function HomeSections({
   priorities,
   school,
+  work,
 }: {
-  priorities: ReactNode;
-  school: ReactNode;
+  priorities?: ReactNode;
+  school?: ReactNode;
+  work?: ReactNode;
 }) {
-  const schoolSelected = useSearchParams().get("section") === "school";
+  const section = useSearchParams().get("section");
+  const schoolSelected = section === "school";
+  const workSelected = work !== undefined;
 
   function select(
     event: MouseEvent<HTMLAnchorElement>,
@@ -26,6 +31,8 @@ export function HomeSections({
     active: boolean,
   ) {
     if (
+      workSelected ||
+      href === "/home/work" ||
       event.button !== 0 ||
       event.metaKey ||
       event.ctrlKey ||
@@ -43,10 +50,10 @@ export function HomeSections({
     <div className="mx-auto grid max-w-6xl gap-5 p-5 sm:p-8 lg:grid-cols-[220px_minmax(0,1fr)]">
       <nav
         aria-label="Home sections"
-        className="grid grid-cols-2 gap-1 self-start rounded-[20px] bg-surface p-1 shadow-sm lg:grid-cols-1"
+        className="grid grid-cols-1 gap-1 self-start rounded-[20px] bg-surface p-1 shadow-sm"
       >
         {sections.map(({ href, label, icon: Icon }, index) => {
-          const active = index === (schoolSelected ? 1 : 0);
+          const active = index === (workSelected ? 2 : schoolSelected ? 1 : 0);
           return (
             <a
               key={href}
@@ -54,7 +61,7 @@ export function HomeSections({
               aria-current={active ? "page" : undefined}
               onClick={(event) => select(event, href, active)}
               className={cn(
-                "flex min-h-12 items-center gap-2 rounded-2xl px-3 py-2 font-display text-sm font-semibold",
+                "flex min-h-11 items-center gap-2 rounded-2xl px-3 py-2 font-display text-sm font-semibold",
                 active
                   ? "bg-accent-soft text-accent"
                   : "text-ink-soft hover:bg-bg",
@@ -66,10 +73,16 @@ export function HomeSections({
           );
         })}
       </nav>
-      <section hidden={schoolSelected} className="min-w-0 space-y-4">
+      <section
+        hidden={schoolSelected || workSelected}
+        className="min-w-0 space-y-4"
+      >
         {priorities}
       </section>
-      <section hidden={!schoolSelected} className="min-w-0 space-y-4">
+      <section
+        hidden={!schoolSelected || workSelected}
+        className="min-w-0 space-y-4"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-xl font-bold text-ink">
             CNS School Report
@@ -83,6 +96,7 @@ export function HomeSections({
         </div>
         {school}
       </section>
+      {workSelected && <section className="min-w-0 space-y-4">{work}</section>}
     </div>
   );
 }
