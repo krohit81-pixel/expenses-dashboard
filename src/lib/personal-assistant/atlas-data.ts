@@ -4,6 +4,7 @@ import { OWNER_USER_ID } from "@/lib/owner";
 import {
   addMoney,
   dbNumberToMoney,
+  formatMoneyDisplay,
   isPositiveMoney,
   subtractMoney,
   ZERO,
@@ -35,6 +36,7 @@ export type AtlasItem = {
   time?: string | null;
   attention?: "urgent" | "action" | "upcoming" | "info";
   identity?: string;
+  statementAmount?: string;
 };
 export type AtlasResult = { items: AtlasItem[]; notes: string[] };
 const result = (items: AtlasItem[], ...notes: string[]): AtlasResult => ({
@@ -285,6 +287,11 @@ async function cards(query: AtlasQuery, today: string) {
       key: row.id,
       label,
       date: row.due_date ?? undefined,
+      statementAmount: formatMoneyDisplay(
+        amount,
+        row.statement_currency,
+        "en-IN",
+      ),
       detail: `${cash(amount, row.statement_currency)} · ${state}${row.due_date ? ` · due ${dayLabel(row.due_date)}` : ""} · statement ${dayLabel(row.statement_date)}`,
       source: "Atlas card statements" + (paid ? " and ledger" : ""),
       attention:

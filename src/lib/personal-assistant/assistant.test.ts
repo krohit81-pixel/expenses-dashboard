@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   model: vi.fn(),
   atlas: vi.fn(),
+  work: vi.fn(),
   read: vi.fn(),
   search: vi.fn(),
   rpc: vi.fn(),
@@ -37,12 +38,17 @@ vi.mock("./mailbox", async (importOriginal) => ({
     ),
 }));
 vi.mock("./atlas-data", () => ({ readAtlas: mocks.atlas }));
+vi.mock("@/features/work/store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/work/store")>()),
+  readWork: mocks.work,
+}));
 import {
   generateFiveDayPriorities,
   handlePersonalAssistant,
 } from "./assistant";
 import { inboxRange } from "./intent";
 import { redactMailText } from "./privacy";
+import { topPriorityLimit } from "./top-priorities";
 
 const request = {
   chatId: "-123",
@@ -93,8 +99,167 @@ it("keeps unauthorized requests and the school window away from the model and ma
     mocks.search,
     mocks.read,
     mocks.atlas,
+    mocks.work,
   ])
     expect(mock).not.toHaveBeenCalled();
+});
+it("answers today's top three from card statements, school and Mizuho without ledger rows or Gemini", async () => {
+  claim();
+  vi.setSystemTime(new Date("2026-11-30T23:00:00Z")); // Dec 1 in India
+  mocks.atlas.mockImplementation(async ({ tool }) => ({
+    items:
+      {
+        cards: [
+          {
+            label: "Example Bank card",
+            date: "2026-12-03",
+            detail: "INR 2500.00 · Statement due",
+            statementAmount: "₹2,500.00",
+          },
+          {
+            label: "Later card",
+            date: "2026-12-07",
+            detail: "INR 800.00 · Statement due",
+          },
+        ],
+        school: [
+          {
+            attention: "action",
+            date: "2026-12-01",
+            detail: "Return Class 8B consent form on 1 December 2026.",
+            source: "School Mails digest · 1 Dec 2026",
+          },
+          {
+            attention: "upcoming",
+            detail: "Event with unclear date",
+            source: "School Mails digest",
+          },
+          {
+            attention: "action",
+            date: "2026-11-29",
+            detail: "Old school deadline",
+            source: "School Mails digest",
+          },
+        ],
+        calendar: [
+          {
+            label: "Optional event",
+            date: "2026-12-01",
+            detail: "1 Dec 2026",
+            source: "Atlas calendar",
+          },
+        ],
+      }[tool as "cards" | "school" | "calendar"] ?? [],
+    notes: [
+      "Earlier retained notices were included because they may announce upcoming dates.",
+    ],
+  }));
+  mocks.work.mockResolvedValue({
+    total: 3,
+    records: [
+      {
+        title: "Completed Mizuho task",
+        status: "completed",
+        as_of: "2026-12-01",
+        priority: 1,
+        details: {},
+      },
+      {
+        title: "Old speculative work item",
+        status: "needs_review",
+        as_of: "2026-11-01",
+        priority: 1,
+        details: {},
+      },
+      {
+        title: "Confirm the stakeholder follow-up",
+        status: "needs_review",
+        as_of: "2026-12-01",
+        priority: 2,
+        details: {},
+      },
+    ],
+  });
+
+  await handlePersonalAssistant({
+    ...request,
+    text: "what is my top 3 priorities for today",
+  });
+
+  expect(mocks.atlas.mock.calls.map(([query]) => query.tool)).toEqual([
+    "cards",
+    "school",
+    "calendar",
+  ]);
+  expect(mocks.atlas).toHaveBeenCalledWith(
+    {
+      tool: "cards",
+      from: "2026-12-01",
+      through: "2026-12-05",
+      mode: "upcoming",
+    },
+    expect.any(Date),
+  );
+  expect(mocks.work).toHaveBeenCalledWith("actions", { limit: 60 });
+  expect(mocks.model).not.toHaveBeenCalled();
+  expect(mocks.search).not.toHaveBeenCalled();
+  expect(mocks.send).toHaveBeenCalledTimes(1);
+  expect(mocks.send.mock.calls[0][1].body).toBe(
+    [
+      "Today’s priorities · 1 Dec",
+      "1. Return Class 8B consent form on 1 December 2026.\nSchool Mails digest · 1 Dec 2026",
+      "2. Example Bank card\nStatement due 3 Dec · ₹2,500.00 · Atlas Cards",
+      "3. Confirm the stakeholder follow-up\nMizuho · Needs confirmation · 1 Dec update",
+    ].join("\n\n"),
+  );
+});
+
+it("returns useful results and one coverage line when a priority source fails", async () => {
+  claim();
+  mocks.atlas.mockImplementation(async ({ tool }) => {
+    if (tool === "school") throw new Error("School database unavailable");
+    return { items: [], notes: [] };
+  });
+  mocks.work.mockResolvedValue({
+    total: 2,
+    records: [
+      {
+        title: "Send milestone update",
+        status: "outstanding",
+        as_of: "2026-11-29",
+        due_date: "2026-11-29",
+        priority: 2,
+        details: {},
+      },
+      {
+        title: "Future deferred task",
+        status: "deferred",
+        as_of: "2026-11-29",
+        due_date: "2026-11-30",
+        priority: 1,
+        details: {},
+      },
+    ],
+  });
+
+  await handlePersonalAssistant({
+    ...request,
+    text: "What are my priorities today?",
+  });
+
+  expect(mocks.send.mock.calls[0][1].body).toBe(
+    "Today’s priorities · 29 Nov\n\n1. Send milestone update\nMizuho · Due 29 Nov\n\nCouldn’t check School Mails.",
+  );
+});
+
+it("recognizes short priority questions while leaving explicit domain questions on their existing paths", () => {
+  expect(topPriorityLimit("What are my top three priorities today?")).toBe(3);
+  expect(topPriorityLimit("Show me my top two priorities for today")).toBe(2);
+  expect(topPriorityLimit("Top 3 priorities for today")).toBe(3);
+  expect(topPriorityLimit("What should I focus on today?")).toBe(3);
+  expect(topPriorityLimit("My Mizuho priorities today")).toBeNull();
+  expect(topPriorityLimit("What are my priorities this week?")).toBeNull();
+  expect(topPriorityLimit("What are my credit card dues today?")).toBeNull();
 });
 it("does not replay a claimed request", async () => {
   mocks.rpc.mockResolvedValue({ data: { status: "duplicate" } });

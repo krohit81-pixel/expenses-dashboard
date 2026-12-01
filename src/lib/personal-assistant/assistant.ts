@@ -28,6 +28,7 @@ import {
 } from "@/lib/school-mail/reminder-suggestions";
 import { answerAtlas } from "./atlas-answer";
 import { readAtlas, type AtlasItem } from "./atlas-data";
+import { answerTopPriorities, topPriorityLimit } from "./top-priorities";
 import {
   atlasPage,
   atlasPlan,
@@ -670,6 +671,7 @@ export async function handlePersonalAssistant(input: Request) {
     const remember = text.match(
       /^(?:please\s+)?remember(?: that)?\s*[: ]\s*(.{1,200})$/i,
     )?.[1];
+    const priorityLimit = topPriorityLimit(text);
     let response: string;
     if (
       /^(?:please\s+)?(?:forget|clear) (?:all |my )?preferences[.!]?$/i.test(
@@ -681,6 +683,11 @@ export async function handlePersonalAssistant(input: Request) {
     } else if (remember && !/\[.*withheld\]/i.test(remember)) {
       preferences = [...new Set([...preferences, remember.trim()])].slice(-6);
       response = "I saved that as an email preference.";
+    } else if (priorityLimit !== null) {
+      response = await answerTopPriorities(priorityLimit, now);
+      nextContext = context.filter(
+        (entry) => "kind" in entry && entry.kind === "work-confirmation",
+      );
     } else {
       const pendingWork = context.find(
         (entry) => "kind" in entry && entry.kind === "work-confirmation",
