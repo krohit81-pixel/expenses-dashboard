@@ -36,6 +36,7 @@ export type AtlasItem = {
   time?: string | null;
   attention?: "urgent" | "action" | "upcoming" | "info";
   identity?: string;
+  calendarPeople?: string[];
   statementAmount?: string;
 };
 export type AtlasResult = { items: AtlasItem[]; notes: string[] };
@@ -474,6 +475,7 @@ async function calendar(query: AtlasQuery) {
       label,
       date: start,
       time: time?.slice(0, 5),
+      calendarPeople: people,
       detail: `${displayDate}${time ? ` · ${time.slice(0, 5)} IST` : ""}${people.length ? ` · ${people.join(", ")}` : ""}${notification}`,
       identity: normalize(label),
       source,

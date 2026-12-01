@@ -214,6 +214,51 @@ it("answers today's top three from card statements, school and Mizuho without le
   );
 });
 
+it("ranks only calendar events where Rohit is tagged in the daily priorities reply", async () => {
+  claim();
+  const events = [
+    { label: "Untagged appointment", time: "06:00", calendarPeople: [] },
+    {
+      label: "Another attendee",
+      time: "07:00",
+      calendarPeople: ["Rohit Sharma"],
+    },
+    { label: "Calculus", time: "08:00", calendarPeople: ["Rohana"] },
+    {
+      label: "Shared appointment",
+      time: "09:00",
+      calendarPeople: ["Rohana", " Rohit  Kohli "],
+    },
+    { label: "Dentist", time: "10:00", calendarPeople: ["Rohit"] },
+  ];
+  mocks.atlas.mockImplementation(async ({ tool }) => ({
+    items:
+      tool === "calendar"
+        ? events.map((event) => ({
+            ...event,
+            date: "2026-11-29",
+            detail: `${event.time} IST`,
+            source: "Atlas recurring calendar",
+          }))
+        : [],
+    notes: [],
+  }));
+  mocks.work.mockResolvedValue({ total: 0, records: [] });
+
+  await handlePersonalAssistant({
+    ...request,
+    text: "What is my top 3 priorities for today",
+  });
+
+  expect(mocks.send.mock.calls[0][1].body).toBe(
+    [
+      "Today’s priorities · 29 Nov",
+      "1. Shared appointment\n09:00 IST · Atlas recurring calendar",
+      "2. Dentist\n10:00 IST · Atlas recurring calendar",
+    ].join("\n\n"),
+  );
+});
+
 it("returns useful results and one coverage line when a priority source fails", async () => {
   claim();
   mocks.atlas.mockImplementation(async ({ tool }) => {

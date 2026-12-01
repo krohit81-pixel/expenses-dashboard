@@ -40,6 +40,9 @@ vi.mock("@/lib/supabase/service", () => ({
           data: data.slice(start, end + 1),
           error: null,
         }),
+        then: (
+          resolve: (value: { data: typeof data; error: null }) => unknown,
+        ) => Promise.resolve({ data, error: null }).then(resolve),
       };
       return chain;
     },
@@ -128,6 +131,56 @@ it("shows a matched posted card payment even when the latest import still shows 
   mocks.rows.transactions[0].user_id = "other";
   expect((await readAtlas(query, now)).items[0].detail).toContain(
     "payment unverified",
+  );
+});
+
+it("carries attendee tags from manual events, trips, and recurring rules", async () => {
+  const day = "2026-11-29";
+  const row = {
+    user_id: "owner",
+    start_date: day,
+    end_date: day,
+    remind_enabled: false,
+  };
+  mocks.rows.calendar_events = [
+    { ...row, id: "event", title: "Family lunch", people: ["Rohit", "Rohana"] },
+  ];
+  mocks.rows.trips = [
+    {
+      ...row,
+      id: "trip",
+      destination: "Pune",
+      traveler_names: ["Rohit Kohli"],
+    },
+  ];
+  mocks.rows.recurring_calendar_events = [
+    {
+      ...row,
+      id: "class",
+      title: "Calculus",
+      people: ["Rohana"],
+      days_of_week: [0],
+      start_time: "08:00:00",
+      end_time: "09:00:00",
+    },
+  ];
+
+  const { items } = await readAtlas(
+    { tool: "calendar", from: day, through: day },
+    now,
+  );
+  expect(items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        key: "event",
+        calendarPeople: ["Rohit", "Rohana"],
+      }),
+      expect.objectContaining({ key: "trip", calendarPeople: ["Rohit Kohli"] }),
+      expect.objectContaining({
+        key: `class-${day}`,
+        calendarPeople: ["Rohana"],
+      }),
+    ]),
   );
 });
 

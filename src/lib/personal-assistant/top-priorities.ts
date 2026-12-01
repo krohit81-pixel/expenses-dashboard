@@ -23,6 +23,7 @@ export function topPriorityLimit(text: string) {
 }
 
 type Source = "cards" | "school" | "calendar" | "work";
+const ownerCalendarNames = new Set(["rohit", "rohit kohli"]);
 type Priority = {
   source: Source;
   title: string;
@@ -55,6 +56,13 @@ function atlasPriority(
 ): Priority[] {
   if (!item.date || item.date > through) return [];
   if (source !== "calendar" && item.date < today) return [];
+  if (
+    source === "calendar" &&
+    !item.calendarPeople?.some((name) =>
+      ownerCalendarNames.has(name.trim().toLowerCase().replace(/\s+/g, " ")),
+    )
+  )
+    return [];
   if (
     source === "school" &&
     !["action", "upcoming"].includes(item.attention ?? "")
