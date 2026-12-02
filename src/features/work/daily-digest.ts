@@ -28,10 +28,33 @@ const digestItem = (entry: WorkRecord) => {
 
 export async function buildDailyWorkDigest(now: Date) {
   const { today, sunday } = weekBounds(now);
-  const [actions, initiatives] = await Promise.all([
+  const refresh = Date.parse(today + "T04:00:00+05:30");
+  const dateKey = today.replaceAll("-", "");
+  const [actions, initiatives, briefings] = await Promise.all([
     readWork("actions", { limit: 60 }),
     readWork("initiatives", { limit: 60 }),
+    readWork("briefings", { terms: ["day", dateKey], limit: 6 }).catch(
+      () => null,
+    ),
   ]);
+  // as_of can be the source discussion date. The day key identifies the
+  // report date even when the notes came from yesterday's meetings.
+  const briefing = briefings?.records.find(
+    (row) =>
+      row.record_key === `day-${dateKey}` &&
+      Date.parse(row.updated_at) >= refresh &&
+      Date.parse(row.updated_at) <= now.valueOf() &&
+      row.summary.trim(),
+  );
+  const focus = briefing
+    ? Array.from(
+        redactMailText(
+          briefing.summary.trim().replace(/^suggested focus\s*:\s*/i, ""),
+        ),
+      )
+    : [];
+  const focusText =
+    focus.length > 950 ? focus.slice(0, 949).join("") + "…" : focus.join("");
   const groups = sectionsFor(now, actions.records);
   const milestones = initiatives.records
     .filter(
@@ -39,10 +62,22 @@ export async function buildDailyWorkDigest(now: Date) {
         row.status === "outstanding" && row.due_date && row.due_date >= today,
     )
     .sort((a, b) => a.due_date!.localeCompare(b.due_date!));
+  const confirmed = [
+    ...groups.Today,
+    ...groups["This week"],
+    ...groups.Outstanding,
+  ];
   const sections = [
-    { label: "Due today or overdue", items: groups.Today, limit: 3 },
-    { label: "Later this week", items: groups["This week"], limit: 3 },
-    { label: "Other outstanding", items: groups.Outstanding, limit: 2 },
+    {
+      label: "Confirmed deadlines",
+      items: confirmed.filter((row) => row.due_date),
+      limit: 6,
+    },
+    {
+      label: "Other outstanding",
+      items: confirmed.filter((row) => !row.due_date),
+      limit: 2,
+    },
     { label: "Upcoming milestones", items: milestones, limit: 2 },
     {
       label: "Needs confirmation",
@@ -51,7 +86,11 @@ export async function buildDailyWorkDigest(now: Date) {
     },
     { label: "Import conflicts", items: groups["Import conflicts"], limit: 1 },
   ];
-  const latest = [actions.last_updated, initiatives.last_updated]
+  const latest = [
+    actions.last_updated,
+    initiatives.last_updated,
+    briefing?.updated_at,
+  ]
     .flatMap((value) =>
       value && Number.isFinite(Date.parse(value)) ? [Date.parse(value)] : [],
     )
@@ -59,19 +98,28 @@ export async function buildDailyWorkDigest(now: Date) {
   const cut =
     actions.total > actions.records.length ||
     initiatives.total > initiatives.records.length ||
-    sections.some(({ items, limit }) => items.length > limit);
+    sections.some(({ items, limit }) => items.length > limit) ||
+    focus.length > 950;
   const dataUpdate =
     latest === undefined
       ? "No priority data update recorded."
       : `Latest priority data: ${updateLabel.format(latest)} IST.`;
-  const stale =
-    latest !== undefined && latest < Date.parse(today + "T04:00:00+05:30");
+  const stale = latest !== undefined && latest < refresh;
   const body = [
     `${formatDay(today)} · week ends ${formatDay(sunday)}`,
+    ...(focusText
+      ? ["", "Suggested focus", focusText]
+      : ["", "Today’s saved briefing is unavailable."]),
     ...sections.flatMap(({ label, items, limit }) =>
-      items.length ? ["", label, ...items.slice(0, limit).map(digestItem)] : [],
+      items.length
+        ? [
+            "",
+            items.length > limit ? `${label} (${items.length} total)` : label,
+            ...items.slice(0, limit).map(digestItem),
+          ]
+        : [],
     ),
-    ...(sections.every(({ items }) => items.length === 0)
+    ...(!focusText && sections.every(({ items }) => items.length === 0)
       ? ["", "No work priorities surfaced in this review."]
       : []),
     "",
