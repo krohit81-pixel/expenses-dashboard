@@ -78,6 +78,12 @@ declare
   endpoint text;
   bearer text;
 begin
+  -- Keep this minute job's history within the free database quota.
+  if pg_catalog.to_char(pg_catalog.now() at time zone 'UTC', 'HH24:MI') = '00:05' then
+    delete from cron.job_run_details
+      where jobid = (select jobid from cron.job where jobname = 'atlas-pa-reminders')
+        and end_time < pg_catalog.now() - interval '7 days';
+  end if;
   -- Stop polling stale requests after a day, including those from a chat
   -- that has since been disconnected from the assistant.
   update finance.personal_assistant_reminders set status = 'failed', finished_at = pg_catalog.now()
