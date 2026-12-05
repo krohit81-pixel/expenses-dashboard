@@ -3,6 +3,7 @@ const mocks = vi.hoisted(() => ({
   model: vi.fn(),
   atlas: vi.fn(),
   work: vi.fn(),
+  scheduleReminder: vi.fn(),
   read: vi.fn(),
   search: vi.fn(),
   rpc: vi.fn(),
@@ -38,6 +39,9 @@ vi.mock("./mailbox", async (importOriginal) => ({
     ),
 }));
 vi.mock("./atlas-data", () => ({ readAtlas: mocks.atlas }));
+vi.mock("./reminders", () => ({
+  scheduleAssistantReminder: mocks.scheduleReminder,
+}));
 vi.mock("@/features/work/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/work/store")>()),
   readWork: mocks.work,
@@ -103,6 +107,44 @@ it("keeps unauthorized requests and the school window away from the model and ma
   ])
     expect(mock).not.toHaveBeenCalled();
 });
+it("schedules a timed request only from the authorized user and uses Telegram's send date in IST", async () => {
+  vi.setSystemTime(new Date("2026-12-05T22:05:00Z")); // 3:35 a.m. IST on Dec 6
+  const reminder = {
+    ...request,
+    sentAt: new Date("2026-12-05T18:28:00Z"),
+    text: "Send me message at 4:40 am tomorrow morning to collect the glasses from the car.",
+  };
+  await handlePersonalAssistant({ ...reminder, userId: "99" });
+  await handlePersonalAssistant({ ...reminder, chatId: "-456" });
+  expect(mocks.scheduleReminder).not.toHaveBeenCalled();
+  mocks.scheduleReminder.mockResolvedValue("Reminder queued.");
+
+  await handlePersonalAssistant(reminder);
+
+  expect(mocks.scheduleReminder).toHaveBeenCalledExactlyOnceWith(reminder, {
+    dueAt: new Date("2026-12-05T23:10:00Z"),
+    message: "collect the glasses from the car.",
+  });
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  expect(mocks.model).not.toHaveBeenCalled();
+  expect(mocks.send).toHaveBeenCalledWith("-123", {
+    title: "Atlas Assistant",
+    body: "Reminder queued.",
+  });
+});
+
+it("asks for a clear date and time without scheduling incomplete or past reminders", async () => {
+  for (const text of [
+    "Remind me tomorrow to call",
+    "Remind me on 2026-11-31 at 16:00 to call",
+    "Remind me today at 04:40 to call",
+  ])
+    await handlePersonalAssistant({ ...request, text });
+  expect(mocks.scheduleReminder).not.toHaveBeenCalled();
+  expect(mocks.send).toHaveBeenCalledTimes(3);
+  expect(mocks.model).not.toHaveBeenCalled();
+});
+
 it("answers today's top three from card statements, school and Mizuho without ledger rows or Gemini", async () => {
   claim();
   vi.setSystemTime(new Date("2026-11-30T23:00:00Z")); // Dec 1 in India

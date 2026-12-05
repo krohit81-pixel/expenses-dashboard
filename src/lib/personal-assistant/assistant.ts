@@ -29,6 +29,8 @@ import {
 import { answerAtlas } from "./atlas-answer";
 import { readAtlas, type AtlasItem } from "./atlas-data";
 import { answerTopPriorities, topPriorityLimit } from "./top-priorities";
+import { parseAssistantReminder } from "./reminder-intent";
+import { scheduleAssistantReminder } from "./reminders";
 import {
   atlasPage,
   atlasPlan,
@@ -44,6 +46,7 @@ type Request = {
   chatId: string;
   userId: string;
   messageId: number;
+  sentAt?: Date;
   text: string;
 };
 const contextSchema = z
@@ -621,6 +624,21 @@ export async function handlePersonalAssistant(input: Request) {
       ).ok
     );
   };
+  const reminder = parseAssistantReminder(
+    input.text.trim(),
+    input.sentAt ?? now,
+    now,
+  );
+  if (reminder) {
+    const response =
+      "error" in reminder
+        ? reminder.error
+        : await scheduleAssistantReminder(input, reminder).catch(
+            () => "Telegram reminder scheduling is unavailable right now.",
+          );
+    if (response) await send(response);
+    return;
+  }
   if (schoolPriorityWindow(now)) {
     await send(
       "School Mails has priority right now. Try again after 4:30 a.m. IST.",

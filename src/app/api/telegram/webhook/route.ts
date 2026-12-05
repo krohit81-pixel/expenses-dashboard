@@ -133,6 +133,7 @@ export async function POST(request: NextRequest) {
           chatId: String(chatId),
           userId: String(from.id),
           messageId,
+          sentAt: messageSentAt,
           text,
         });
       } catch {
