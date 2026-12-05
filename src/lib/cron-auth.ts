@@ -22,8 +22,11 @@ import { timingSafeStringEqual } from "@/lib/access-gate-core";
 export type CronAuthResult =
   { ok: true } | { ok: false; status: 401 | 503; error: string };
 
-export function checkCronAuth(request: NextRequest): CronAuthResult {
-  if (!serverEnv.CRON_SECRET) {
+export function checkCronAuth(
+  request: NextRequest,
+  secret: string | null | undefined = serverEnv.CRON_SECRET,
+): CronAuthResult {
+  if (!secret) {
     // Not configured yet — refuse rather than run unauthenticated.
     // Should only happen if a vercel.json crons entry is deployed
     // before CRON_SECRET is set in Vercel's env vars.
@@ -37,11 +40,7 @@ export function checkCronAuth(request: NextRequest): CronAuthResult {
   if (
     scheme !== "Bearer" ||
     !token ||
-    !timingSafeStringEqual(
-      serverEnv.APP_SESSION_SECRET,
-      serverEnv.CRON_SECRET,
-      token,
-    )
+    !timingSafeStringEqual(serverEnv.APP_SESSION_SECRET, secret, token)
   ) {
     return { ok: false, status: 401, error: "Unauthorized" };
   }

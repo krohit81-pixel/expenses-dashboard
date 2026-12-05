@@ -86,6 +86,18 @@ with `sudo`. Workarounds actually used in this repo's history:
   tell the user to delete these by hand; they cannot be cleaned up from
   within a Cowork session.
 
+## Atlas PA timed Telegram reminders
+
+In the assistant chat, send `Remind me tomorrow at 4:40 a.m. to collect the glasses`. The assistant confirms the date and time in IST once it saves the reminder. The same chat receives a one-time message. This path uses no calendar entries or AI calls.
+
+To enable delivery in an environment:
+
+1. Apply `20261205154842_personal_assistant_reminders.sql`. It creates a Supabase Cron job that checks every minute and calls Atlas only when delivery is needed.
+2. Set a dedicated random `PA_REMINDER_DISPATCH_SECRET` in Vercel for that environment and redeploy. In the matching Supabase Vault, create `atlas_pa_reminder_cron_secret` with the same token and `atlas_pa_reminder_url` with the full HTTPS URL ending in `/api/cron/pa-reminders`. Use a trusted Atlas deployment URL. Keep the token out of source control and SQL history by using the Vault UI.
+3. Confirm the existing assistant chat, user, and bot token are configured. Send a test reminder a few minutes ahead from that chat and verify its confirmation and delivery.
+
+The scheduler targets the requested minute, subject to service and Telegram latency. PostgreSQL claims each delivery once. A transport failure with an uncertain Telegram outcome is recorded for review without resending. Requests still pending a day after their due time expire.
+
 ## Observability and reliability
 
 No structured logging/observability pipeline or automated backup

@@ -1777,6 +1777,40 @@ export type Database = {
         Update: { generated_at?: string; day_from?: string; day_through?: string; report?: string };
         Relationships: [];
       };
+      personal_assistant_reminders: {
+        Row: {
+          id: string;
+          user_id: string;
+          chat_id: string;
+          telegram_user_id: string;
+          message_id: number;
+          message: string;
+          due_at: string;
+          status: string;
+          claimed_at: string | null;
+          finished_at: string | null;
+          provider_message_id: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          chat_id: string;
+          telegram_user_id: string;
+          message_id: number;
+          message: string;
+          due_at: string;
+          status?: string;
+          claimed_at?: string | null;
+          finished_at?: string | null;
+          provider_message_id?: string | null;
+        };
+        Update: {
+          status?: string;
+          finished_at?: string | null;
+          provider_message_id?: string | null;
+        };
+        Relationships: [];
+      };
       personal_assistant_state: {
         Row: {
           chat_id: string; telegram_user_id: string; last_message_id: number;
@@ -1878,6 +1912,21 @@ export type Database = {
       claim_personal_assistant_request: {
         Args: { p_chat_id: string; p_telegram_user_id: string; p_message_id: number };
         Returns: Json;
+      };
+      enqueue_pa_reminder: {
+        Args: {
+          p_user_id: string;
+          p_chat_id: string;
+          p_telegram_user_id: string;
+          p_message_id: number;
+          p_message: string;
+          p_due_at: string;
+        };
+        Returns: string;
+      };
+      claim_pa_reminder: {
+        Args: { p_user_id: string; p_chat_id: string; p_telegram_user_id: string };
+        Returns: { id: string; message: string }[];
       };
       expire_school_mail_reports: {
         Args: { p_user_id: string };

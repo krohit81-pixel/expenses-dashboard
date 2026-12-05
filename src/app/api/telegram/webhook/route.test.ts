@@ -124,6 +124,7 @@ describe("Telegram calendar chat through the webhook", () => {
       chatId: "-222",
       userId: "321",
       messageId: 36,
+      sentAt: expect.any(Date),
       text: "Check emails today",
     });
     expect(getSendTarget).not.toHaveBeenCalled();
