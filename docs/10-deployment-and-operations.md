@@ -92,7 +92,7 @@ In the assistant chat, send `Remind me tomorrow at 4:40 a.m. to collect the glas
 
 To enable delivery in an environment:
 
-1. Apply `20261205090000_personal_assistant_reminders.sql`. It creates a Supabase Cron job that checks every minute and calls Atlas only when delivery is needed.
+1. Apply `20261205154842_personal_assistant_reminders.sql`. It creates a Supabase Cron job that checks every minute and calls Atlas only when delivery is needed.
 2. Set a dedicated random `PA_REMINDER_DISPATCH_SECRET` in Vercel for that environment and redeploy. In the matching Supabase Vault, create `atlas_pa_reminder_cron_secret` with the same token and `atlas_pa_reminder_url` with the full HTTPS URL ending in `/api/cron/pa-reminders`. Use a trusted Atlas deployment URL. Keep the token out of source control and SQL history by using the Vault UI.
 3. Confirm the existing assistant chat, user, and bot token are configured. Send a test reminder a few minutes ahead from that chat and verify its confirmation and delivery.
 
