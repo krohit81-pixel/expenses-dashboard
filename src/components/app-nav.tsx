@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { House, Plane } from "lucide-react";
+import { House, Plane, Plus } from "lucide-react";
 import type { SVGProps } from "react";
 
 import { cn } from "@/lib/utils";
@@ -85,9 +85,9 @@ function CardsIcon(props: SVGProps<SVGSVGElement>) {
 const PRIMARY_ITEMS: NavItem[] = [
   { href: "/home", label: "Home", icon: (props) => <House {...props} /> },
   { href: "/cards", label: "Cards", icon: CardsIcon },
+  { href: "/log", label: "Log", icon: LogIcon },
   { href: "/calendar", label: "Calendar", icon: CalendarIcon },
   { href: "/travel", label: "Travel", icon: (props) => <Plane {...props} /> },
-  { href: "/log", label: "Log", icon: LogIcon },
 ];
 
 function isActive(pathname: string, href: string): boolean {
@@ -160,6 +160,28 @@ export function BottomNav() {
       <ul className="grid grid-cols-5">
         {PRIMARY_ITEMS.map((item) => {
           const active = isActive(pathname, item.href);
+          if (item.href === "/log") {
+            return (
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  aria-label={item.label}
+                  aria-current={active ? "page" : undefined}
+                  className="flex h-full min-h-[53px] items-center justify-center"
+                >
+                  <span
+                    className={cn(
+                      "grid size-9 place-items-center rounded-xl bg-accent text-white",
+                      active &&
+                        "ring-2 ring-accent ring-offset-2 ring-offset-surface",
+                    )}
+                  >
+                    <Plus className="size-5" aria-hidden="true" />
+                  </span>
+                </Link>
+              </li>
+            );
+          }
           return (
             <li key={item.href}>
               <Link
