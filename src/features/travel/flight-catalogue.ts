@@ -1,4 +1,5 @@
 import "server-only";
+import { todayISODate } from "@/lib/dates/calendar-grid";
 import { OWNER_USER_ID } from "@/lib/owner";
 import { createServiceClient } from "@/lib/supabase/service";
 import { readTicketDraft } from "./ticket-fields";
@@ -18,6 +19,7 @@ type TravelFlight = {
   bookingReference?: string;
   departureDate: string;
   arrivalDate: string;
+  arrivalAt: string;
   airline: string;
   number: string;
   from: Airport;
@@ -37,6 +39,7 @@ const originalFlights: readonly TravelFlight[] = [
     travellers: "Rohana Rohit Kohli",
     departureDate: "2026-12-09",
     arrivalDate: "2026-12-09",
+    arrivalAt: "2026-12-09T21:50:00+05:30",
     airline: "Singapore Airlines",
     number: "SQ 424",
     from: {
@@ -64,6 +67,7 @@ const originalFlights: readonly TravelFlight[] = [
     travellers: "Rohana Rohit Kohli",
     departureDate: "2027-01-09",
     arrivalDate: "2027-01-09",
+    arrivalAt: "2027-01-09T19:50:00+08:00",
     airline: "Singapore Airlines",
     number: "SQ 421",
     from: {
@@ -87,7 +91,10 @@ const originalFlights: readonly TravelFlight[] = [
   },
 ];
 
-export async function travelFlightsByMonth(includeBookingReferences: boolean) {
+export async function travelFlightsByMonth(
+  includeBookingReferences: boolean,
+  now = new Date(),
+) {
   const db = createServiceClient();
   const columns = "id,details,departure_at,arrival_at";
   const rows = await (
@@ -137,6 +144,7 @@ export async function travelFlightsByMonth(includeBookingReferences: boolean) {
             : undefined,
         departureDate: ticket.departureDate,
         arrivalDate: ticket.arrivalDate,
+        arrivalAt: row.arrival_at,
         airline: ticket.airline,
         number: ticket.flightNumber,
         from: {
@@ -163,7 +171,6 @@ export async function travelFlightsByMonth(includeBookingReferences: boolean) {
       },
     ];
   });
-  const groups = new Map<string, TravelFlight[]>();
   const ordered = [
     ...originalFlights.filter(
       (flight) => !imported.some((entry) => entry.originalId === flight.id),
@@ -174,11 +181,20 @@ export async function travelFlightsByMonth(includeBookingReferences: boolean) {
       a.departureDate.localeCompare(b.departureDate) ||
       a.from.localTime.localeCompare(b.from.localTime),
   );
+  const today = todayISODate(now);
+  const past = new Map<string, TravelFlight[]>();
+  const upcoming = new Map<string, TravelFlight[]>();
   for (const flight of ordered) {
+    const arrivalDay = todayISODate(new Date(flight.arrivalAt));
+    const groups = arrivalDay < today ? past : upcoming;
     const month = flight.departureDate.slice(0, 7);
     const group = groups.get(month) ?? [];
     group.push(flight);
     groups.set(month, group);
   }
-  return { groups: [...groups], unavailable: Boolean(rows.error) };
+  return {
+    past: [...past].reverse(),
+    upcoming: [...upcoming],
+    unavailable: Boolean(rows.error),
+  };
 }

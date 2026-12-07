@@ -63,13 +63,13 @@ export function getWeekDates(referenceDateISO?: string): string[] {
  * this fix — only *which* date counts as "today" changes, not how
  * dates are computed relative to it.
  */
-export function todayISODate(): string {
+export function todayISODate(now = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(new Date());
+  }).formatToParts(now);
   const year = parts.find((p) => p.type === "year")?.value ?? "";
   const month = parts.find((p) => p.type === "month")?.value ?? "";
   const day = parts.find((p) => p.type === "day")?.value ?? "";

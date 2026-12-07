@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { ArrowRight, LockKeyhole, Plane } from "lucide-react";
+import { ArrowRight, ChevronDown, LockKeyhole, Plane } from "lucide-react";
 
 import { Hero } from "@/components/ui/hero";
 import { ThemeToggleButton } from "@/features/settings/ThemeToggle";
@@ -64,6 +64,134 @@ function AirportDetails({
   );
 }
 
+function FlightMonths({
+  groups,
+  prefix,
+  isLoggedIn,
+  privatePnrs,
+}: {
+  groups: Awaited<ReturnType<typeof travelFlightsByMonth>>["upcoming"];
+  prefix: "past" | "upcoming";
+  isLoggedIn: boolean;
+  privatePnrs: Record<string, unknown>;
+}) {
+  return (
+    <div className="space-y-7">
+      {groups.map(([month, flights]) => (
+        <section key={month} aria-labelledby={`${prefix}-${month}`}>
+          <h2
+            id={`${prefix}-${month}`}
+            className="mb-3 font-display text-xl font-extrabold tracking-tight text-ink"
+          >
+            {monthName.format(new Date(`${month}-01T00:00:00Z`))}
+          </h2>
+          <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
+            {flights.map((flight) => {
+              const pnr =
+                flight.bookingReference ??
+                privatePnrs[flight.originalId ?? flight.id];
+              const bookingReference =
+                typeof pnr === "string" && /^[A-Z0-9]{5,8}$/.test(pnr)
+                  ? pnr
+                  : null;
+              const facts = [
+                ["Travellers", flight.travellers],
+                ["Cabin", flight.cabin || "Not shown on ticket"],
+                ["Seat", flight.seat || "Not shown on ticket"],
+                [
+                  "Checked baggage",
+                  flight.checkedBaggage || "Not shown on ticket",
+                ],
+                ...(flight.cabinBaggage
+                  ? [["Cabin baggage", flight.cabinBaggage]]
+                  : []),
+                ...(flight.aircraft ? [["Aircraft", flight.aircraft]] : []),
+              ];
+              return (
+                <article
+                  key={flight.id}
+                  className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
+                  aria-label={`${flight.number} ${flight.from.code} to ${flight.to.code}`}
+                >
+                  <div className="bg-gradient-to-br from-[#221649] via-[#30205e] to-[#4e3480] p-4 text-white sm:p-5">
+                    <div className="mb-4 flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Plane
+                          className="size-4 shrink-0 text-indigo-200"
+                          aria-hidden="true"
+                        />
+                        <h3 className="font-display text-sm font-extrabold">
+                          {flight.airline} · {flight.number}
+                        </h3>
+                      </div>
+                      {flight.status && (
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-100">
+                          {flight.status}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                      <AirportDetails
+                        airport={flight.from}
+                        date={flight.departureDate}
+                      />
+                      <div className="grid justify-items-center gap-1 text-center text-[10px] font-medium text-indigo-200">
+                        <ArrowRight className="size-5" aria-hidden="true" />
+                        {flight.duration}
+                      </div>
+                      <AirportDetails
+                        airport={flight.to}
+                        date={flight.arrivalDate}
+                        arrival
+                      />
+                    </div>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-3 p-4 sm:p-5">
+                    {facts.map(([label, value]) => (
+                      <div
+                        key={label}
+                        className={
+                          label === "Travellers" ? "col-span-2" : undefined
+                        }
+                      >
+                        <dt className="text-[11px] text-ink-faint">{label}</dt>
+                        <dd className="text-sm font-semibold text-ink">
+                          {value}
+                        </dd>
+                      </div>
+                    ))}
+                    <div>
+                      <dt className="text-[11px] text-ink-faint">
+                        Booking reference (PNR)
+                      </dt>
+                      <dd className="text-sm font-semibold text-ink">
+                        {isLoggedIn ? (
+                          (bookingReference ?? "Not configured")
+                        ) : (
+                          <Link
+                            href="/login?next=%2Ftravel"
+                            className="inline-flex items-center gap-1 text-accent underline underline-offset-2"
+                          >
+                            <LockKeyhole
+                              className="size-3"
+                              aria-hidden="true"
+                            />{" "}
+                            Sign in to view
+                          </Link>
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export default async function TravelPage() {
   const isLoggedIn = verifyAccessToken(
     (await cookies()).get(ACCESS_COOKIE_NAME)?.value,
@@ -78,7 +206,8 @@ export default async function TravelPage() {
       // Malformed private configuration should not prevent access to the itinerary.
     }
   }
-  const { groups, unavailable } = await travelFlightsByMonth(isLoggedIn);
+  const { past, upcoming, unavailable } =
+    await travelFlightsByMonth(isLoggedIn);
 
   return (
     <div>
@@ -89,119 +218,37 @@ export default async function TravelPage() {
             Imported flights are temporarily unavailable.
           </p>
         )}
-        {groups.map(([month, flights]) => (
-          <section key={month} aria-labelledby={`month-${month}`}>
-            <h2
-              id={`month-${month}`}
-              className="mb-3 font-display text-xl font-extrabold tracking-tight text-ink"
-            >
-              {monthName.format(new Date(`${month}-01T00:00:00Z`))}
-            </h2>
-            <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
-              {flights.map((flight) => {
-                const pnr =
-                  flight.bookingReference ??
-                  privatePnrs[flight.originalId ?? flight.id];
-                const bookingReference =
-                  typeof pnr === "string" && /^[A-Z0-9]{5,8}$/.test(pnr)
-                    ? pnr
-                    : null;
-                const facts = [
-                  ["Travellers", flight.travellers],
-                  ["Cabin", flight.cabin || "Not shown on ticket"],
-                  ["Seat", flight.seat || "Not shown on ticket"],
-                  [
-                    "Checked baggage",
-                    flight.checkedBaggage || "Not shown on ticket",
-                  ],
-                  ...(flight.cabinBaggage
-                    ? [["Cabin baggage", flight.cabinBaggage]]
-                    : []),
-                  ...(flight.aircraft ? [["Aircraft", flight.aircraft]] : []),
-                ];
-                return (
-                  <article
-                    key={flight.id}
-                    className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
-                    aria-label={`${flight.number} ${flight.from.code} to ${flight.to.code}`}
-                  >
-                    <div className="bg-gradient-to-br from-[#221649] via-[#30205e] to-[#4e3480] p-4 text-white sm:p-5">
-                      <div className="mb-4 flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <Plane
-                            className="size-4 shrink-0 text-indigo-200"
-                            aria-hidden="true"
-                          />
-                          <h3 className="font-display text-sm font-extrabold">
-                            {flight.airline} · {flight.number}
-                          </h3>
-                        </div>
-                        {flight.status && (
-                          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-100">
-                            {flight.status}
-                          </span>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                        <AirportDetails
-                          airport={flight.from}
-                          date={flight.departureDate}
-                        />
-                        <div className="grid justify-items-center gap-1 text-center text-[10px] font-medium text-indigo-200">
-                          <ArrowRight className="size-5" aria-hidden="true" />
-                          {flight.duration}
-                        </div>
-                        <AirportDetails
-                          airport={flight.to}
-                          date={flight.arrivalDate}
-                          arrival
-                        />
-                      </div>
-                    </div>
-                    <dl className="grid grid-cols-2 gap-x-3 gap-y-3 p-4 sm:p-5">
-                      {facts.map(([label, value]) => (
-                        <div
-                          key={label}
-                          className={
-                            label === "Travellers" ? "col-span-2" : undefined
-                          }
-                        >
-                          <dt className="text-[11px] text-ink-faint">
-                            {label}
-                          </dt>
-                          <dd className="text-sm font-semibold text-ink">
-                            {value}
-                          </dd>
-                        </div>
-                      ))}
-                      <div>
-                        <dt className="text-[11px] text-ink-faint">
-                          Booking reference (PNR)
-                        </dt>
-                        <dd className="text-sm font-semibold text-ink">
-                          {isLoggedIn ? (
-                            (bookingReference ?? "Not configured")
-                          ) : (
-                            <Link
-                              href="/login?next=%2Ftravel"
-                              className="inline-flex items-center gap-1 text-accent underline underline-offset-2"
-                            >
-                              <LockKeyhole
-                                className="size-3"
-                                aria-hidden="true"
-                              />{" "}
-                              Sign in to view
-                            </Link>
-                          )}
-                        </dd>
-                      </div>
-                    </dl>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        ))}
+        <details className="group rounded-2xl border border-line bg-surface">
+          <summary className="flex cursor-pointer list-none items-center justify-between rounded-2xl px-4 py-3 font-display text-base font-extrabold text-ink [&::-webkit-details-marker]:hidden">
+            Past Travel Events
+            <ChevronDown
+              className="size-5 text-ink-faint transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </summary>
+          <div className="border-t border-line bg-bg px-4 py-4 sm:p-5">
+            {past.length ? (
+              <FlightMonths
+                groups={past}
+                prefix="past"
+                isLoggedIn={isLoggedIn}
+                privatePnrs={privatePnrs}
+              />
+            ) : (
+              <p className="text-sm text-ink-faint">No past travel events.</p>
+            )}
+          </div>
+        </details>
+        {upcoming.length ? (
+          <FlightMonths
+            groups={upcoming}
+            prefix="upcoming"
+            isLoggedIn={isLoggedIn}
+            privatePnrs={privatePnrs}
+          />
+        ) : (
+          <p className="text-sm text-ink-faint">No upcoming travel.</p>
+        )}
       </div>
     </div>
   );
