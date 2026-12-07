@@ -217,6 +217,26 @@ describe("buildCalendarFeedEvents — manual calendar events", () => {
     );
   });
 
+  it("keeps the arrival day for a timed event that crosses midnight", () => {
+    const [event] = buildCalendarFeedEvents(
+      [],
+      [],
+      [
+        calendarEvent({
+          startDate: "2027-01-09",
+          endDate: "2027-01-10",
+          startTime: "23:30",
+          endTime: "04:50",
+        }),
+      ],
+      [],
+    );
+    expect((event.start as Date).toISOString()).toBe(
+      "2027-01-09T18:00:00.000Z",
+    );
+    expect((event.end as Date).toISOString()).toBe("2027-01-09T23:20:00.000Z");
+  });
+
   it("lists tagged people and notes in the description", () => {
     const [event] = buildCalendarFeedEvents(
       [],
@@ -235,6 +255,7 @@ describe("buildCalendarFeedEvents — manual calendar events", () => {
         calendarEvent({
           people: ["Rohit"],
           startDate: "2026-09-03",
+          endDate: "2026-09-03",
           startTime: "16:00",
           endTime: "20:00",
         }),
