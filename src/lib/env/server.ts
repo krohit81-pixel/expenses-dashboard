@@ -104,6 +104,7 @@ const serverEnvSchema = z.object({
   PERSONAL_ASSISTANT_CHAT_ID: optionalEnvString(),
   PERSONAL_ASSISTANT_USER_ID: optionalEnvString(),
   PA_REMINDER_DISPATCH_SECRET: optionalEnvString(),
+  ROHANA_TRAVEL_PNRS: optionalEnvString(),
   // Separate opt-in grocery bot; existing reminder credentials stay independent.
   TELEGRAM_GROCERY_BOT_TOKEN: optionalEnvString(),
   TELEGRAM_GROCERY_WEBHOOK_SECRET: optionalEnvString(),
@@ -215,6 +216,7 @@ function parseServerEnv() {
     PERSONAL_ASSISTANT_CHAT_ID: process.env.PERSONAL_ASSISTANT_CHAT_ID,
     PERSONAL_ASSISTANT_USER_ID: process.env.PERSONAL_ASSISTANT_USER_ID,
     PA_REMINDER_DISPATCH_SECRET: process.env.PA_REMINDER_DISPATCH_SECRET,
+    ROHANA_TRAVEL_PNRS: process.env.ROHANA_TRAVEL_PNRS,
     TELEGRAM_GROCERY_BOT_TOKEN: process.env.TELEGRAM_GROCERY_BOT_TOKEN,
     TELEGRAM_GROCERY_WEBHOOK_SECRET:
       process.env.TELEGRAM_GROCERY_WEBHOOK_SECRET,

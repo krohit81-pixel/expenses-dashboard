@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { House } from "lucide-react";
+import { House, Plane } from "lucide-react";
 import type { SVGProps } from "react";
 
 import { cn } from "@/lib/utils";
@@ -86,6 +86,7 @@ const PRIMARY_ITEMS: NavItem[] = [
   { href: "/home", label: "Home", icon: (props) => <House {...props} /> },
   { href: "/cards", label: "Cards", icon: CardsIcon },
   { href: "/calendar", label: "Calendar", icon: CalendarIcon },
+  { href: "/travel", label: "Travel", icon: (props) => <Plane {...props} /> },
   { href: "/log", label: "Log", icon: LogIcon },
 ];
 
@@ -156,7 +157,7 @@ export function BottomNav() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[hsl(var(--line))] bg-[hsl(var(--surface))] sm:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <ul className="grid grid-cols-4">
+      <ul className="grid grid-cols-5">
         {PRIMARY_ITEMS.map((item) => {
           const active = isActive(pathname, item.href);
           return (
