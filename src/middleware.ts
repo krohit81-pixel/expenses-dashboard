@@ -108,7 +108,7 @@ function nextWithPathname(request: NextRequest): NextResponse {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (isPublicPath(pathname)) {
+  if (pathname === "/travel" || isPublicPath(pathname)) {
     return nextWithPathname(request);
   }
 

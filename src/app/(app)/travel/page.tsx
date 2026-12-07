@@ -1,0 +1,189 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { cookies } from "next/headers";
+import { ArrowRight, LockKeyhole, Plane } from "lucide-react";
+
+import { Hero } from "@/components/ui/hero";
+import { ThemeToggleButton } from "@/features/settings/ThemeToggle";
+import {
+  rohanaFlightsByMonth,
+  type Airport,
+} from "@/features/travel/rohana-flights";
+import { ACCESS_COOKIE_NAME, verifyAccessToken } from "@/lib/access-gate";
+import { serverEnv } from "@/lib/env/server";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Rohana Travel",
+  robots: { index: false, follow: false },
+};
+
+const monthName = new Intl.DateTimeFormat("en-IN", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const dateName = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric",
+  month: "short",
+  weekday: "short",
+  timeZone: "UTC",
+});
+const dateLabel = (date: string) =>
+  dateName.format(new Date(`${date}T00:00:00Z`));
+
+function AirportDetails({
+  airport,
+  date,
+  arrival,
+}: {
+  airport: Airport;
+  date: string;
+  arrival?: boolean;
+}) {
+  return (
+    <div className={arrival ? "text-right" : undefined}>
+      <p className="text-[11px] font-semibold text-indigo-100">
+        {arrival ? "Arrives" : "Departs"}
+      </p>
+      <p className="font-display text-3xl font-extrabold leading-none tracking-tight sm:text-4xl">
+        {airport.code}
+      </p>
+      <p className="mt-1 text-xs text-indigo-100 sm:text-sm">{airport.city}</p>
+      <p className="mt-2 font-display text-lg font-bold tabular-nums sm:text-xl">
+        {airport.localTime}{" "}
+        <span className="text-[11px] text-indigo-100">{airport.zone}</span>
+      </p>
+      <p className="text-xs text-indigo-100">{dateLabel(date)}</p>
+      <p className="mt-1 text-xs text-indigo-100">
+        {airport.terminal
+          ? `Terminal ${airport.terminal}`
+          : "Terminal not shown"}
+      </p>
+    </div>
+  );
+}
+
+export default async function RohanaTravelPage() {
+  const isLoggedIn = verifyAccessToken(
+    (await cookies()).get(ACCESS_COOKIE_NAME)?.value,
+  );
+  let privatePnrs: Record<string, unknown> = {};
+  if (isLoggedIn && serverEnv.ROHANA_TRAVEL_PNRS) {
+    try {
+      const value: unknown = JSON.parse(serverEnv.ROHANA_TRAVEL_PNRS);
+      if (value && typeof value === "object" && !Array.isArray(value))
+        privatePnrs = value as Record<string, unknown>;
+    } catch {
+      // Malformed private configuration should not prevent access to the itinerary.
+    }
+  }
+
+  return (
+    <div>
+      <Hero title="Rohana Travel" topRightAction={<ThemeToggleButton />} />
+      <div className="mx-auto max-w-4xl space-y-7 px-4 py-6 sm:px-8 sm:py-9">
+        {rohanaFlightsByMonth().map(([month, flights]) => (
+          <section key={month} aria-labelledby={`month-${month}`}>
+            <h2
+              id={`month-${month}`}
+              className="mb-3 font-display text-xl font-extrabold tracking-tight text-ink"
+            >
+              {monthName.format(new Date(`${month}-01T00:00:00Z`))}
+            </h2>
+            <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
+              {flights.map((flight) => {
+                const pnr = privatePnrs[flight.id];
+                const bookingReference =
+                  typeof pnr === "string" && /^[A-Z0-9]{6}$/.test(pnr)
+                    ? pnr
+                    : null;
+                const facts = [
+                  ["Cabin", flight.cabin],
+                  ["Seat", flight.seat ?? "Not shown on ticket"],
+                  ["Checked baggage", flight.checkedBaggage],
+                  ...(flight.cabinBaggage
+                    ? [["Cabin baggage", flight.cabinBaggage]]
+                    : []),
+                  ...(flight.aircraft ? [["Aircraft", flight.aircraft]] : []),
+                ];
+                return (
+                  <article
+                    key={flight.id}
+                    className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
+                    aria-label={`${flight.number} ${flight.from.code} to ${flight.to.code}`}
+                  >
+                    <div className="bg-gradient-to-br from-[#221649] via-[#30205e] to-[#4e3480] p-4 text-white sm:p-5">
+                      <div className="mb-4 flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Plane
+                            className="size-4 shrink-0 text-indigo-200"
+                            aria-hidden="true"
+                          />
+                          <h3 className="font-display text-sm font-extrabold">
+                            {flight.airline} · {flight.number}
+                          </h3>
+                        </div>
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-100">
+                          {flight.status}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                        <AirportDetails
+                          airport={flight.from}
+                          date={flight.departureDate}
+                        />
+                        <div className="grid justify-items-center gap-1 text-center text-[10px] font-medium text-indigo-200">
+                          <ArrowRight className="size-5" aria-hidden="true" />
+                          {flight.duration}
+                        </div>
+                        <AirportDetails
+                          airport={flight.to}
+                          date={flight.arrivalDate}
+                          arrival
+                        />
+                      </div>
+                    </div>
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-3 p-4 sm:p-5">
+                      {facts.map(([label, value]) => (
+                        <div key={label}>
+                          <dt className="text-[11px] text-ink-faint">
+                            {label}
+                          </dt>
+                          <dd className="text-sm font-semibold text-ink">
+                            {value}
+                          </dd>
+                        </div>
+                      ))}
+                      <div>
+                        <dt className="text-[11px] text-ink-faint">
+                          Booking reference (PNR)
+                        </dt>
+                        <dd className="text-sm font-semibold text-ink">
+                          {isLoggedIn ? (
+                            (bookingReference ?? "Not configured")
+                          ) : (
+                            <Link
+                              href="/login?next=%2Ftravel"
+                              className="inline-flex items-center gap-1 text-accent underline underline-offset-2"
+                            >
+                              <LockKeyhole
+                                className="size-3"
+                                aria-hidden="true"
+                              />{" "}
+                              Sign in to view
+                            </Link>
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
