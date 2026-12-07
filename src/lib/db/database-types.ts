@@ -1021,6 +1021,32 @@ export type Database = {
           },
         ];
       };
+      travel_flights: {
+        Row: {
+          id: string;
+          user_id: string;
+          identity: string;
+          details: Json;
+          booking_reference: string | null;
+          departure_at: string;
+          arrival_at: string;
+          calendar_event_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          identity: string;
+          details: Json;
+          booking_reference?: string | null;
+          departure_at: string;
+          arrival_at: string;
+          calendar_event_id?: string | null;
+          created_at?: string;
+        };
+        Update: { calendar_event_id?: string | null };
+        Relationships: [];
+      };
       trips: {
         Row: {
           id: string;
@@ -1897,6 +1923,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      import_travel_flights: {
+        Args: { p_user_id: string; p_flights: Json };
+        Returns: number;
+      };
       atlas_work_read: {
         Args: { p_user_id: string; p_kind: string; p_terms?: string[]; p_limit?: number; p_offset?: number; p_status?: string; p_priority?: number };
         Returns: Json;

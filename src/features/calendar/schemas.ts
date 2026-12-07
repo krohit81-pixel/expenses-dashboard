@@ -143,11 +143,20 @@ function refineEndTimeNeedsStartTime<
   }
 }
 
-/** Same-day only (this table has no notion of an event spanning past midnight) — a plain string comparison is safe since zTimeOfDay already guarantees zero-padded HH:MM for both. */
 function refineEndTimeAfterStartTime<
-  T extends { startTime: string | null; endTime: string | null },
+  T extends {
+    startDate: string;
+    endDate: string;
+    startTime: string | null;
+    endTime: string | null;
+  },
 >(value: T, ctx: z.RefinementCtx) {
-  if (value.startTime && value.endTime && value.endTime <= value.startTime) {
+  if (
+    value.startDate === value.endDate &&
+    value.startTime &&
+    value.endTime &&
+    value.endTime <= value.startTime
+  ) {
     ctx.addIssue({
       code: "custom",
       message: "End time must be after the start time",

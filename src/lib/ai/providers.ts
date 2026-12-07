@@ -215,6 +215,7 @@ export async function callConfiguredImageProvider(
   prompt: string,
   image: EmailImage,
   signal = AbortSignal.timeout(SCHOOL_MAIL_LIMITS.visionCallMs),
+  schema: Record<string, unknown> = IMAGE_EXTRACTION_JSON_SCHEMA,
 ): Promise<string | null> {
   if (serverEnv.ANTHROPIC_API_KEY)
     return callAnthropic(
@@ -223,7 +224,7 @@ export async function callConfiguredImageProvider(
       SCHOOL_MAIL_LIMITS.visionTokens,
       signal,
       [image],
-      IMAGE_EXTRACTION_JSON_SCHEMA,
+      schema,
     );
   if (serverEnv.GEMINI_API_KEY)
     return callGemini(
@@ -232,7 +233,7 @@ export async function callConfiguredImageProvider(
       SCHOOL_MAIL_LIMITS.visionTokens,
       signal,
       [image],
-      IMAGE_EXTRACTION_JSON_SCHEMA,
+      schema,
     );
   return null;
 }

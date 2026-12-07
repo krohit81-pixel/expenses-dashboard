@@ -6,15 +6,15 @@ import { ArrowRight, LockKeyhole, Plane } from "lucide-react";
 import { Hero } from "@/components/ui/hero";
 import { ThemeToggleButton } from "@/features/settings/ThemeToggle";
 import {
-  rohanaFlightsByMonth,
+  travelFlightsByMonth,
   type Airport,
-} from "@/features/travel/rohana-flights";
+} from "@/features/travel/flight-catalogue";
 import { ACCESS_COOKIE_NAME, verifyAccessToken } from "@/lib/access-gate";
 import { serverEnv } from "@/lib/env/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Rohana Travel",
+  title: "Travel",
   robots: { index: false, follow: false },
 };
 
@@ -64,7 +64,7 @@ function AirportDetails({
   );
 }
 
-export default async function RohanaTravelPage() {
+export default async function TravelPage() {
   const isLoggedIn = verifyAccessToken(
     (await cookies()).get(ACCESS_COOKIE_NAME)?.value,
   );
@@ -78,12 +78,18 @@ export default async function RohanaTravelPage() {
       // Malformed private configuration should not prevent access to the itinerary.
     }
   }
+  const { groups, unavailable } = await travelFlightsByMonth(isLoggedIn);
 
   return (
     <div>
-      <Hero title="Rohana Travel" topRightAction={<ThemeToggleButton />} />
+      <Hero title="Travel" topRightAction={<ThemeToggleButton />} />
       <div className="mx-auto max-w-4xl space-y-7 px-4 py-6 sm:px-8 sm:py-9">
-        {rohanaFlightsByMonth().map(([month, flights]) => (
+        {unavailable && (
+          <p className="text-sm text-ink-faint">
+            Imported flights are temporarily unavailable.
+          </p>
+        )}
+        {groups.map(([month, flights]) => (
           <section key={month} aria-labelledby={`month-${month}`}>
             <h2
               id={`month-${month}`}
@@ -93,15 +99,21 @@ export default async function RohanaTravelPage() {
             </h2>
             <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
               {flights.map((flight) => {
-                const pnr = privatePnrs[flight.id];
+                const pnr =
+                  flight.bookingReference ??
+                  privatePnrs[flight.originalId ?? flight.id];
                 const bookingReference =
-                  typeof pnr === "string" && /^[A-Z0-9]{6}$/.test(pnr)
+                  typeof pnr === "string" && /^[A-Z0-9]{5,8}$/.test(pnr)
                     ? pnr
                     : null;
                 const facts = [
-                  ["Cabin", flight.cabin],
-                  ["Seat", flight.seat ?? "Not shown on ticket"],
-                  ["Checked baggage", flight.checkedBaggage],
+                  ["Travellers", flight.travellers],
+                  ["Cabin", flight.cabin || "Not shown on ticket"],
+                  ["Seat", flight.seat || "Not shown on ticket"],
+                  [
+                    "Checked baggage",
+                    flight.checkedBaggage || "Not shown on ticket",
+                  ],
                   ...(flight.cabinBaggage
                     ? [["Cabin baggage", flight.cabinBaggage]]
                     : []),
@@ -124,9 +136,11 @@ export default async function RohanaTravelPage() {
                             {flight.airline} · {flight.number}
                           </h3>
                         </div>
-                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-100">
-                          {flight.status}
-                        </span>
+                        {flight.status && (
+                          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-100">
+                            {flight.status}
+                          </span>
+                        )}
                       </div>
                       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
                         <AirportDetails
@@ -146,7 +160,12 @@ export default async function RohanaTravelPage() {
                     </div>
                     <dl className="grid grid-cols-2 gap-x-3 gap-y-3 p-4 sm:p-5">
                       {facts.map(([label, value]) => (
-                        <div key={label}>
+                        <div
+                          key={label}
+                          className={
+                            label === "Travellers" ? "col-span-2" : undefined
+                          }
+                        >
                           <dt className="text-[11px] text-ink-faint">
                             {label}
                           </dt>

@@ -214,7 +214,7 @@ function calendarEventToEvent(event: CalendarEvent): ICalEventData {
   // Timed Actions share this one-hour display default. Their form still
   // asks only for a start date/time; no end is persisted for an Action.
   const end = event.endTime
-    ? utcInstant(event.startDate, event.endTime, offset)
+    ? utcInstant(event.endDate, event.endTime, offset)
     : new Date(start.getTime() + 60 * 60_000);
   return {
     id: `atlas-event-${event.id}`,

@@ -98,6 +98,12 @@ To enable delivery in an environment:
 
 The scheduler targets the requested minute, subject to service and Telegram latency. PostgreSQL claims each delivery once. A transport failure with an uncertain Telegram outcome is recorded for review without resending. Requests still pending a day after their due time expire.
 
+## Travel ticket import
+
+Apply `20261207044643_create_travel_flights.sql` before releasing the Log itinerary importer. It saves reviewed flights and their linked Calendar events in one transaction. The importer uses the existing Atlas image provider and accepts PNG or JPEG screenshots up to 4 MB. The same form can be filled manually.
+
+`/travel` shows the reviewed itinerary and traveller names publicly. The import actions require the Atlas password, and booking references render only after sign-in. The source screenshot is sent to the configured image provider when reading and is not retained in Atlas. Bookings for the two original flights can still use `ROHANA_TRAVEL_PNRS`.
+
 ## Observability and reliability
 
 No structured logging/observability pipeline or automated backup

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Landmark, Receipt, Upload } from "lucide-react";
+import { Landmark, Plane, Receipt, Upload } from "lucide-react";
 
 import { Hero } from "@/components/ui/hero";
 
@@ -9,6 +9,13 @@ export const metadata: Metadata = {
 };
 
 const ITEMS = [
+  {
+    href: "/log/travel",
+    label: "Import itinerary",
+    description:
+      "Read a ticket screenshot and add flights to Travel and Calendar.",
+    icon: Plane,
+  },
   {
     href: "/transactions",
     label: "Transactions",
