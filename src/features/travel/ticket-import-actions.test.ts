@@ -104,6 +104,37 @@ it("saves the reviewed fields and a correctly timed calendar entry through one R
   expect(mocks.revalidate.mock.calls.flat()).toEqual(["/travel", "/calendar"]);
 });
 
+it("saves the hyphenated IndiGo code from a reviewed screenshot alongside a second leg", async () => {
+  const first = { ...ticket, airline: "IndiGo", flightNumber: "6E-6359" };
+  const second = { ...ticket, airline: "IndiGo", flightNumber: "6e – 6563" };
+  mocks.rpc.mockResolvedValue({ data: 2, error: null });
+  expect(await saveTravelTicket([first, second])).toEqual({
+    saved: 2,
+    duplicates: 0,
+  });
+  const [, { p_flights: flights }] = mocks.rpc.mock.calls[0];
+  expect(
+    flights.map(
+      (flight: ReturnType<typeof prepareTicket>) => flight.details.flightNumber,
+    ),
+  ).toEqual(["6E 6359", "6E 6563"]);
+  expect(flights[0].identity).toBe(
+    prepareTicket({ ...first, flightNumber: "6E 6359" }).identity,
+  );
+});
+
+it("pinpoints invalid flight numbers and missing airline names", async () => {
+  expect(
+    await saveTravelTicket([{ ...ticket, flightNumber: "6E-63-59" }]),
+  ).toEqual({
+    error: "Flight 1: Enter a flight number such as 6E-6359 or SQ 424.",
+  });
+  expect(await saveTravelTicket([{ ...ticket, airline: "" }])).toEqual({
+    error: "Flight 1: Enter an airline name of up to 60 characters.",
+  });
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
 it("rejects unauthenticated imports and invalid timing before any database write", async () => {
   mocks.auth.mockReturnValue(false);
   expect(await previewTravelTicket(new FormData())).toEqual({

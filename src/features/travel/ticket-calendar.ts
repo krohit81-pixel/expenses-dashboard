@@ -30,13 +30,14 @@ export function prepareTicket(draft: TicketDraft) {
     );
   const departureCode = draft.departureCode.toUpperCase();
   const arrivalCode = draft.arrivalCode.toUpperCase();
-  const number = draft.flightNumber.toUpperCase().replace(/\s+/g, "");
-  if (
-    !draft.airline ||
-    draft.airline.length > 60 ||
-    !/^[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(number)
-  )
-    throw new Error("Enter the airline and a flight number such as SQ 424.");
+  const number = draft.flightNumber
+    .toUpperCase()
+    .replace(/\s+/g, "")
+    .replace(/^([A-Z0-9]{2})[-\u2010-\u2015\u2212](?=\d)/, "$1");
+  if (!draft.airline || draft.airline.length > 60)
+    throw new Error("Enter an airline name of up to 60 characters.");
+  if (!/^[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(number))
+    throw new Error("Enter a flight number such as 6E-6359 or SQ 424.");
   if (
     !airportCode.test(departureCode) ||
     !airportCode.test(arrivalCode) ||
