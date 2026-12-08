@@ -5,6 +5,7 @@ import { ArrowRight, ChevronDown, LockKeyhole, Plane } from "lucide-react";
 
 import { Hero } from "@/components/ui/hero";
 import { ThemeToggleButton } from "@/features/settings/ThemeToggle";
+import { airlineColours } from "@/features/travel/airline-colours";
 import {
   travelFlightsByMonth,
   type Airport,
@@ -43,19 +44,19 @@ function AirportDetails({
 }) {
   return (
     <div className={arrival ? "text-right" : undefined}>
-      <p className="text-[11px] font-semibold text-indigo-100">
+      <p className="text-[11px] font-semibold text-white/85">
         {arrival ? "Arrives" : "Departs"}
       </p>
       <p className="font-display text-3xl font-extrabold leading-none tracking-tight sm:text-4xl">
         {airport.code}
       </p>
-      <p className="mt-1 text-xs text-indigo-100 sm:text-sm">{airport.city}</p>
+      <p className="mt-1 text-xs text-white/85 sm:text-sm">{airport.city}</p>
       <p className="mt-2 font-display text-lg font-bold tabular-nums sm:text-xl">
         {airport.localTime}{" "}
-        <span className="text-[11px] text-indigo-100">{airport.zone}</span>
+        <span className="text-[11px] text-white/85">{airport.zone}</span>
       </p>
-      <p className="text-xs text-indigo-100">{dateLabel(date)}</p>
-      <p className="mt-1 text-xs text-indigo-100">
+      <p className="text-xs text-white/85">{dateLabel(date)}</p>
+      <p className="mt-1 text-xs text-white/85">
         {airport.terminal
           ? `Terminal ${airport.terminal}`
           : "Terminal not shown"}
@@ -87,6 +88,7 @@ function FlightMonths({
           </h2>
           <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
             {flights.map((flight) => {
+              const colours = airlineColours(flight.airline, flight.number);
               const pnr =
                 flight.bookingReference ??
                 privatePnrs[flight.originalId ?? flight.id];
@@ -113,11 +115,18 @@ function FlightMonths({
                   className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
                   aria-label={`${flight.number} ${flight.from.code} to ${flight.to.code}`}
                 >
-                  <div className="bg-gradient-to-br from-[#221649] via-[#30205e] to-[#4e3480] p-4 text-white sm:p-5">
+                  <div
+                    className="border-b-2 p-4 text-white sm:p-5"
+                    style={{
+                      backgroundImage: colours.gradient,
+                      borderColor: colours.accent,
+                    }}
+                  >
                     <div className="mb-4 flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <Plane
-                          className="size-4 shrink-0 text-indigo-200"
+                          className="size-4 shrink-0"
+                          style={{ color: colours.accent }}
                           aria-hidden="true"
                         />
                         <h3 className="font-display text-sm font-extrabold">
@@ -125,7 +134,7 @@ function FlightMonths({
                         </h3>
                       </div>
                       {flight.status && (
-                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-100">
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white/90">
                           {flight.status}
                         </span>
                       )}
@@ -135,7 +144,10 @@ function FlightMonths({
                         airport={flight.from}
                         date={flight.departureDate}
                       />
-                      <div className="grid justify-items-center gap-1 text-center text-[10px] font-medium text-indigo-200">
+                      <div
+                        className="grid justify-items-center gap-1 text-center text-[10px] font-medium"
+                        style={{ color: colours.accent }}
+                      >
                         <ArrowRight className="size-5" aria-hidden="true" />
                         {flight.duration}
                       </div>
