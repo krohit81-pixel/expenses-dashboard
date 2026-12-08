@@ -116,7 +116,7 @@ function FlightMonths({
                   aria-label={`${flight.number} ${flight.from.code} to ${flight.to.code}`}
                 >
                   <div
-                    className="border-b-2 p-4 text-white sm:p-5"
+                    className="relative overflow-hidden border-b-2 p-4 text-white sm:p-5"
                     style={{
                       backgroundImage: colours.gradient,
                       borderColor: colours.accent,
@@ -156,6 +156,14 @@ function FlightMonths({
                         date={flight.arrivalDate}
                         arrival
                       />
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-1 right-4 flex -skew-x-[35deg] gap-1"
+                      style={{ color: colours.accent }}
+                    >
+                      <span className="h-1 w-9 bg-current" />
+                      <span className="h-1 w-4 bg-current opacity-45" />
                     </div>
                   </div>
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-3 p-4 sm:p-5">
