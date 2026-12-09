@@ -93,9 +93,9 @@ export function TripDetailedList({
   calendarEvents: CalendarEvent[];
   recurringOccurrences: RecurringOccurrence[];
   visible: VisibilityFilter;
-  onTripClick: (tripId: string) => void;
-  onEventClick: (eventId: string) => void;
-  onRecurringClick: (ruleId: string) => void;
+  onTripClick?: (tripId: string) => void;
+  onEventClick?: (eventId: string) => void;
+  onRecurringClick?: (ruleId: string) => void;
 }) {
   const [collapsed, setCollapsed] = useState(true);
   const groups = buildDetailedGroups(
@@ -176,9 +176,12 @@ export function TripDetailedList({
                     return (
                       <li
                         key={item.key}
-                        onClick={() => onEventClick(item.eventId)}
+                        onClick={
+                          onEventClick && (() => onEventClick(item.eventId))
+                        }
                         className={cn(
-                          "flex cursor-pointer items-start gap-3 border-b border-line px-[18px] py-3 last:border-b-0 hover:bg-bg",
+                          "flex items-start gap-3 border-b border-line px-[18px] py-3 last:border-b-0",
+                          onEventClick && "cursor-pointer hover:bg-bg",
                           item.tag === "vacation" && "bg-cal-vacation-soft",
                         )}
                       >
@@ -212,8 +215,14 @@ export function TripDetailedList({
                     return (
                       <li
                         key={item.key}
-                        onClick={() => onRecurringClick(item.ruleId)}
-                        className="flex cursor-pointer items-start gap-3 border-b border-line px-[18px] py-3 last:border-b-0 hover:bg-bg"
+                        onClick={
+                          onRecurringClick &&
+                          (() => onRecurringClick(item.ruleId))
+                        }
+                        className={cn(
+                          "flex items-start gap-3 border-b border-line px-[18px] py-3 last:border-b-0",
+                          onRecurringClick && "cursor-pointer hover:bg-bg",
+                        )}
                       >
                         <DayBadgeCell badge={badge} />
                         <div className="min-w-0 flex-1">
@@ -243,8 +252,11 @@ export function TripDetailedList({
                   return (
                     <li
                       key={item.key}
-                      onClick={() => onTripClick(item.tripId)}
-                      className="flex cursor-pointer items-start gap-3 border-b border-line px-[18px] py-3 last:border-b-0 hover:bg-bg"
+                      onClick={onTripClick && (() => onTripClick(item.tripId))}
+                      className={cn(
+                        "flex items-start gap-3 border-b border-line px-[18px] py-3 last:border-b-0",
+                        onTripClick && "cursor-pointer hover:bg-bg",
+                      )}
                     >
                       <DayBadgeCell badge={badge} />
                       <div className="min-w-0 flex-1">

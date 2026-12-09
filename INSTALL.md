@@ -86,46 +86,18 @@ retype the value rather than pasting.
 
 ### The access model
 
-**This section used to say there's no login at all — that stopped being
-true and this file wasn't updated when it changed. Corrected here.**
+Atlas uses a signed browser cookie for its password profiles. Set
+`APP_ACCESS_PASSWORD` for full access and optionally set a distinct,
+strong `APP_SHARED_ACCESS_PASSWORD` in Vercel under **Settings → Environment
+Variables**. The shared profile can view Calendar and Travel. It can
+subscribe to the calendar feed. Editing and booking references require
+full access. When the shared password is unset or matches the owner
+password, the shared profile is disabled.
 
-There **is** a real password barrier: `APP_ACCESS_PASSWORD`. Every route
-except `/calendar` and `/api/calendar.ics` (deliberately public — see
-below) requires it once per browser, enforced in `src/middleware.ts` via
-an HMAC-signed cookie
-(`APP_SESSION_SECRET` signs it, so it can't be forged without that
-secret). This is **not** Supabase Auth — there's no session, no sign-in
-API call, nothing tied to `auth.users` at request time. It's just a
-shared password checked against `APP_ACCESS_PASSWORD` and a cookie that
-proves you passed that check. See `docs/00-current-state.md`'s "Auth
-model" section for the full picture, including why Supabase Auth itself
-isn't the live enforcement boundary (RLS is bypassed by the service-role
-client every service uses — see that same section).
-
-`/calendar` (and, since v3.6.4, its `/api/calendar.ics` iCal feed — see
-doc 00's v3.6.4 section) are the deliberate exceptions — public and
-shareable without a password, so it's safe to send either link to
-anyone, but nothing financial lives there (just the shared family
-calendar and travel dates). If either URL is ever shared, indexed, or
-guessed, that data (and only that data) is visible with no barrier — a
-conscious tradeoff, not an oversight. `/api/calendar.ics` has to be
-public for a real reason, not just consistency: a calendar app's
-background refresh has no way to carry the access-gate cookie at all.
-
-Ahaana's mini app (`/ahaana/*`) has its own, completely separate
-password (`AHAANA_ACCESS_PASSWORD`) — knowing one password never
-unlocks the other's section.
-
-_(History: an even earlier version of this app had genuinely no access
-control at all — "anyone with the URL can see and edit everything," by
-deliberate choice for a then-truly-private tool. Before that, a version
-before **that** used per-request Supabase Auth sign-in with a shared
-password, meant to feel invisible; that turned out to be genuinely
-fragile — concurrent requests from the same device, common on mobile
-Safari, could trip Supabase's own sign-in rate limiting and cause real
-failures. The current `APP_ACCESS_PASSWORD` cookie-gate design has no
-session and no sign-in API call of any kind, avoiding that whole class
-of problem, while still requiring a real password to get in.)_
+Calendar subscriptions use the private link shown after sign-in.
+Replace any existing subscription to the old bare `/api/calendar.ics`
+URL. Rotating the shared password revokes shared sessions and shared
+subscription links. Ahaana's mini app keeps its existing separate gate.
 
 ## 3. Local development
 

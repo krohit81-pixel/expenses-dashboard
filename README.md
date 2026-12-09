@@ -61,12 +61,7 @@ layer, and wins wherever they disagree).
 
 ## Access model, in short
 
-There's no sign-up and no Supabase Auth sign-in — every request runs as
-a single fixed owner account. The real barrier is a password
-(`APP_ACCESS_PASSWORD`) checked once per browser via a signed cookie,
-enforced in `src/middleware.ts`, covering every route except `/calendar`
-(deliberately public). See
-[INSTALL.md's "The access model"](./INSTALL.md#the-access-model) for
-the full picture, and `docs/00-current-state.md`'s "Auth model" section
-for why Supabase's own Row Level Security isn't the live enforcement
-boundary either.
+Atlas uses a signed cookie behind its password gate. `APP_ACCESS_PASSWORD`
+grants full access. An optional, distinct `APP_SHARED_ACCESS_PASSWORD`
+grants read-only access to Calendar and Travel. See the [installation
+guide](./INSTALL.md#the-access-model) for configuration and Calendar subscription links.

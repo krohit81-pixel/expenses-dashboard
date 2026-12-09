@@ -114,7 +114,7 @@ export function TravelCalendarSection({
   recurringRules,
   recurringOccurrences,
   travelWindows,
-  isLoggedIn,
+  canEdit,
 }: {
   trips: Trip[];
   schoolItems: SchoolCalendarItem[];
@@ -123,7 +123,7 @@ export function TravelCalendarSection({
   recurringOccurrences: RecurringOccurrence[];
   travelWindows: PersonTravelWindow[];
   /** v3.4.13 — forwarded straight to AddEventModal's "Send reminder now" button; see CalendarPage's own comment for where this comes from. */
-  isLoggedIn: boolean;
+  canEdit: boolean;
 }) {
   const [month, setMonth] = useState(currentMonth());
   const [visible, setVisible] = useState<Visibility>({
@@ -242,22 +242,26 @@ export function TravelCalendarSection({
           text-[12.5px]) — "make the log little big," since it's the
           tab people actually tap to do something, not just review. */}
       <div className="flex gap-1 rounded-full bg-line p-1">
-        {SECTION_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setActiveTab(tab.key)}
-            className={cn(
-              "rounded-full py-2 text-center font-display font-bold transition-colors",
-              tab.key === "log"
-                ? "flex-[1.4] text-[13.5px]"
-                : "flex-1 text-[12.5px]",
-              activeTab === tab.key ? "bg-accent text-white" : "text-ink-soft",
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
+        {SECTION_TABS.filter((tab) => canEdit || tab.key !== "log").map(
+          (tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={cn(
+                "rounded-full py-2 text-center font-display font-bold transition-colors",
+                tab.key === "log"
+                  ? "flex-[1.4] text-[13.5px]"
+                  : "flex-1 text-[12.5px]",
+                activeTab === tab.key
+                  ? "bg-accent text-white"
+                  : "text-ink-soft",
+              )}
+            >
+              {tab.label}
+            </button>
+          ),
+        )}
       </div>
 
       {activeTab === "dashboard" && (
@@ -274,9 +278,9 @@ export function TravelCalendarSection({
               calendarEvents={calendarEvents}
               recurringOccurrences={recurringOccurrences}
               visible={visible}
-              onTripClick={openEditModal}
-              onEventClick={openEditEventModal}
-              onRecurringClick={openEditRecurringModal}
+              onTripClick={canEdit ? openEditModal : undefined}
+              onEventClick={canEdit ? openEditEventModal : undefined}
+              onRecurringClick={canEdit ? openEditRecurringModal : undefined}
             />
           </section>
 
@@ -286,9 +290,9 @@ export function TravelCalendarSection({
             schoolItems={schoolItems}
             calendarEvents={calendarEvents}
             visible={visible}
-            onTripClick={openEditModal}
-            onEventClick={openEditEventModal}
-            onRecurringClick={openEditRecurringModal}
+            onTripClick={canEdit ? openEditModal : undefined}
+            onEventClick={canEdit ? openEditEventModal : undefined}
+            onRecurringClick={canEdit ? openEditRecurringModal : undefined}
           />
 
           {/* v3.3.1 — a quick-access "Add event" entry point right on
@@ -297,29 +301,31 @@ export function TravelCalendarSection({
               state/handler Log's own "Add an event" card already uses —
               this is just a second door into the identical modal, not a
               separate flow. */}
-          <section>
-            <SectionHeading index="04" title="Add Event" />
-            <button
-              type="button"
-              onClick={openAddEventModal}
-              className="flex w-full items-center gap-3 rounded-[20px] bg-surface p-5 text-left shadow-[0_1px_2px_rgba(28,20,36,0.04),0_4px_14px_rgba(28,20,36,0.05)]"
-            >
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-accent-soft text-accent">
-                <CalendarPlus className="size-4.5" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="font-display text-[14.5px] font-extrabold text-ink">
-                  Add an event
+          {canEdit && (
+            <section>
+              <SectionHeading index="04" title="Add Event" />
+              <button
+                type="button"
+                onClick={openAddEventModal}
+                className="flex w-full items-center gap-3 rounded-[20px] bg-surface p-5 text-left shadow-[0_1px_2px_rgba(28,20,36,0.04),0_4px_14px_rgba(28,20,36,0.05)]"
+              >
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-accent-soft text-accent">
+                  <CalendarPlus className="size-4.5" />
                 </div>
-                <div className="mt-0.5 text-[11.5px] text-ink-faint">
-                  Dinner, an appointment, a class that repeats
+                <div className="min-w-0 flex-1">
+                  <div className="font-display text-[14.5px] font-extrabold text-ink">
+                    Add an event
+                  </div>
+                  <div className="mt-0.5 text-[11.5px] text-ink-faint">
+                    Dinner, an appointment, a class that repeats
+                  </div>
                 </div>
-              </div>
-              <span className="shrink-0 font-display text-xs font-bold text-accent">
-                + Add
-              </span>
-            </button>
-          </section>
+                <span className="shrink-0 font-display text-xs font-bold text-accent">
+                  + Add
+                </span>
+              </button>
+            </section>
+          )}
         </div>
       )}
 
@@ -333,19 +339,19 @@ export function TravelCalendarSection({
             calendarEvents={calendarEvents}
             recurringOccurrences={recurringOccurrences}
             visible={visible}
-            onTripClick={openEditModal}
-            onEventClick={openEditEventModal}
-            onRecurringClick={openEditRecurringModal}
+            onTripClick={canEdit ? openEditModal : undefined}
+            onEventClick={canEdit ? openEditEventModal : undefined}
+            onRecurringClick={canEdit ? openEditRecurringModal : undefined}
           />
 
           <RecurringEventsList
             rules={recurringRules}
-            onEdit={openEditRecurringModal}
+            onEdit={canEdit ? openEditRecurringModal : undefined}
           />
         </div>
       )}
 
-      {activeTab === "log" && (
+      {canEdit && activeTab === "log" && (
         <LoggingSection
           onUploadTrip={() => openAddModal("upload")}
           onManualTrip={() => openAddModal("manual")}
@@ -353,25 +359,29 @@ export function TravelCalendarSection({
         />
       )}
 
-      <AddTripModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        editingTrip={editingTrip}
-        defaultEntryTab={modalDefaultTab}
-      />
+      {canEdit && (
+        <>
+          <AddTripModal
+            open={modalOpen}
+            onClose={() => setModalOpen(false)}
+            editingTrip={editingTrip}
+            defaultEntryTab={modalDefaultTab}
+          />
 
-      <AddEventModal
-        open={eventModalOpen}
-        onClose={() => setEventModalOpen(false)}
-        editingEvent={editingEvent}
-        isLoggedIn={isLoggedIn}
-      />
+          <AddEventModal
+            open={eventModalOpen}
+            onClose={() => setEventModalOpen(false)}
+            editingEvent={editingEvent}
+            isLoggedIn={canEdit}
+          />
 
-      <AddRecurringEventModal
-        open={recurringModalOpen}
-        onClose={() => setRecurringModalOpen(false)}
-        editingRule={editingRecurringRule}
-      />
+          <AddRecurringEventModal
+            open={recurringModalOpen}
+            onClose={() => setRecurringModalOpen(false)}
+            editingRule={editingRecurringRule}
+          />
+        </>
+      )}
     </div>
   );
 }

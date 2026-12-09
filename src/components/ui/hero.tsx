@@ -24,6 +24,7 @@ interface HeroProps {
    * the theme toggle button on the public /calendar page, where the
    * full Appearance card on More isn't reachable without logging in. */
   topRightAction?: ReactNode;
+  sharedAccess?: boolean;
 }
 
 /**
@@ -126,6 +127,7 @@ export function Hero({
   subtitle,
   children,
   topRightAction,
+  sharedAccess = false,
 }: HeroProps) {
   return (
     <header className="min-h-[100px] bg-gradient-to-br from-[hsl(var(--hero-1))] to-[hsl(var(--hero-2))] px-5 pb-6 pt-6 text-white sm:px-8">
@@ -160,21 +162,30 @@ export function Hero({
           <span className="whitespace-nowrap font-display text-[12px] font-semibold text-white/50">
             {getIndiaDateLabel()}
           </span>
-          <Link
-            href="/more"
-            aria-label="More"
-            className="flex size-9 shrink-0 items-center justify-center rounded-[11px] border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="size-[17px] fill-none stroke-current stroke-[1.8]"
-              strokeLinecap="round"
+          {sharedAccess ? (
+            <Link
+              href="/login"
+              className="rounded-[11px] border border-white/25 bg-white/10 px-2.5 py-2 text-xs font-semibold text-white hover:bg-white/20"
             >
-              <path d="M4 7h16" />
-              <path d="M4 12h16" />
-              <path d="M4 17h16" />
-            </svg>
-          </Link>
+              Switch access
+            </Link>
+          ) : (
+            <Link
+              href="/more"
+              aria-label="More"
+              className="flex size-9 shrink-0 items-center justify-center rounded-[11px] border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="size-[17px] fill-none stroke-current stroke-[1.8]"
+                strokeLinecap="round"
+              >
+                <path d="M4 7h16" />
+                <path d="M4 12h16" />
+                <path d="M4 17h16" />
+              </svg>
+            </Link>
+          )}
         </div>
       </div>
       {title && (

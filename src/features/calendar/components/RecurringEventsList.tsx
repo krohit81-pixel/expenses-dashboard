@@ -40,7 +40,7 @@ export function RecurringEventsList({
   onEdit,
 }: {
   rules: RecurringCalendarEvent[];
-  onEdit: (id: string) => void;
+  onEdit?: (id: string) => void;
 }) {
   const [collapsed, setCollapsed] = useState(true);
 
@@ -67,8 +67,9 @@ export function RecurringEventsList({
               <button
                 key={rule.id}
                 type="button"
-                onClick={() => onEdit(rule.id)}
-                className="flex w-full items-start gap-3 border-b border-line px-[18px] py-3 text-left last:border-b-0 hover:bg-bg"
+                disabled={!onEdit}
+                onClick={() => onEdit?.(rule.id)}
+                className="flex w-full items-start gap-3 border-b border-line px-[18px] py-3 text-left last:border-b-0 enabled:hover:bg-bg"
               >
                 <span
                   className={`mt-1 size-2.5 shrink-0 rounded-full ${color}`}

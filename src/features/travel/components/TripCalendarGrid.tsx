@@ -241,9 +241,9 @@ export function TripCalendarGrid({
   calendarEvents: CalendarEvent[];
   recurringOccurrences: RecurringOccurrence[];
   visible: VisibilityFilter;
-  onTripClick: (tripId: string) => void;
-  onEventClick: (eventId: string) => void;
-  onRecurringClick: (ruleId: string) => void;
+  onTripClick?: (tripId: string) => void;
+  onEventClick?: (eventId: string) => void;
+  onRecurringClick?: (ruleId: string) => void;
 }) {
   const dates = getMonthGridDates(month);
   const today = todayISODate();
