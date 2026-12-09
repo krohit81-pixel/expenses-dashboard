@@ -6,6 +6,14 @@ function sign(secret: string, payload: string): string {
   return createHmac("sha256", secret).update(payload).digest("hex");
 }
 
+export function deriveAccessKey(
+  secret: string,
+  purpose: "shared-session" | "calendar-feed",
+  password: string,
+): string {
+  return sign(secret, JSON.stringify(["atlas", purpose, password]));
+}
+
 /**
  * Timing-safe string comparison. Compares SHA-256-sized HMACs of both
  * inputs rather than the raw strings — timingSafeEqual throws if the two

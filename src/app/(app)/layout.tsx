@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { getAccessProfile } from "@/lib/access-gate";
 import { requireUser } from "@/lib/auth/require-user";
 import { AppFooter } from "@/components/app-footer";
 import { BottomNav, TopNav } from "@/components/app-nav";
@@ -27,6 +28,7 @@ export default async function AppLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   await requireUser();
+  const sharedAccess = (await getAccessProfile()) === "shared";
 
   return (
     <div className="min-h-dvh bg-[hsl(var(--bg))] pb-28 sm:pb-0">
@@ -37,11 +39,11 @@ export default async function AppLayout({
         Skip to content
       </a>
       <div className="hidden items-center justify-end border-b border-[hsl(var(--line))] bg-[hsl(var(--surface))] px-8 py-3 sm:flex">
-        <TopNav />
+        <TopNav sharedAccess={sharedAccess} />
       </div>
       <main id="main-content">{children}</main>
       <AppFooter />
-      <BottomNav />
+      <BottomNav sharedAccess={sharedAccess} />
     </div>
   );
 }

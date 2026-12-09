@@ -3,7 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { withAuthTimingRetry } from "@/lib/supabase/retry";
 import { OWNER_USER_ID } from "@/lib/owner";
-import { ACCESS_COOKIE_NAME, verifyAccessToken } from "@/lib/access-gate";
+import {
+  ACCESS_COOKIE_NAME,
+  isSharedAccessPage,
+  resolveAccessProfile,
+} from "@/lib/access-gate";
 import {
   AHAANA_ACCESS_COOKIE_NAME,
   verifyAhaanaAccessToken,
@@ -20,12 +24,8 @@ import {
  * Supabase's own sign-in rate limiting. This never calls any Supabase
  * Auth endpoint.
  *
- * What's new: /calendar is meant to be shareable without exposing
- * financial data, so it's public. Everything else needs a real access
- * barrier now — a single shared password, checked once per browser via a
- * self-signed cookie (src/lib/access-gate.ts), not tied to Supabase Auth
- * at all. No external call, no rate limit surface, same reasoning as
- * above for staying away from Supabase's sign-in endpoint.
+ * The main password grants full access. The shared password grants
+ * read-only access to Calendar and Travel. Both use signed cookies.
  *
  * /api/cron is also public here for a different reason (v3.2.1): Vercel
  * Cron invokes /api/cron/reminders directly with no browser and no
@@ -56,14 +56,9 @@ import {
 // `startsWith("/ahaana/")` doesn't match a path with no trailing
 // slash after "ahaana".
 const PUBLIC_PATHS = [
-  "/calendar",
   "/login",
   "/api/cron",
-  // v3.6.4 -- the subscribable iCal feed of everything /calendar shows.
-  // Public for the same reason /calendar itself is: a calendar app's
-  // background refresh has no way to carry the access-gate cookie, and
-  // this feed contains nothing /calendar doesn't already show anyone
-  // with the link.
+  // The feed handler authenticates calendar clients by subscription key.
   "/api/calendar.ics",
   "/ahaana-manifest.webmanifest",
   "/ahaana-sw.js",
@@ -108,7 +103,7 @@ function nextWithPathname(request: NextRequest): NextResponse {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (pathname === "/travel" || isPublicPath(pathname)) {
+  if (isPublicPath(pathname)) {
     return nextWithPathname(request);
   }
 
@@ -132,10 +127,30 @@ export async function middleware(request: NextRequest) {
   }
 
   const token = request.cookies.get(ACCESS_COOKIE_NAME)?.value;
-  if (!verifyAccessToken(token)) {
+  const profile = resolveAccessProfile(token);
+  const isSharedPage = isSharedAccessPage(pathname);
+  const isRead = request.method === "GET" || request.method === "HEAD";
+  if (
+    isSharedPage &&
+    (profile === "full" || (profile === "shared" && isRead))
+  ) {
+    const response = nextWithPathname(request);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
+
+  if (profile !== "full") {
+    if (profile === "shared" && (!isRead || pathname.startsWith("/api/"))) {
+      return new NextResponse(null, {
+        status: 403,
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    loginUrl.searchParams.set("next", pathname + request.nextUrl.search);
+    const response = NextResponse.redirect(loginUrl);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
 
   if (pathname === "/onboarding") {

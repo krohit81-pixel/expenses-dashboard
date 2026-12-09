@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getAccessProfile } from "@/lib/access-gate";
 
 import { createTrip, deleteTrip, updateTrip } from "@/services/TripService";
 import {
@@ -29,6 +30,10 @@ export async function createTripAction(
   _prevState: TripFormState,
   formData: FormData,
 ): Promise<TripFormState> {
+  if ((await getAccessProfile()) !== "full") {
+    return { error: "Full Atlas access is required." };
+  }
+
   const parsed = createTripInputSchema.safeParse({
     destination: formValue(formData, "destination"),
     startDate: formValue(formData, "startDate"),
@@ -60,6 +65,10 @@ export async function updateTripAction(
   _prevState: TripFormState,
   formData: FormData,
 ): Promise<TripFormState> {
+  if ((await getAccessProfile()) !== "full") {
+    return { error: "Full Atlas access is required." };
+  }
+
   const parsed = updateTripInputSchema.safeParse({
     id: formValue(formData, "id"),
     destination: formValue(formData, "destination"),
@@ -92,6 +101,10 @@ export async function deleteTripAction(
   _prevState: TripFormState,
   formData: FormData,
 ): Promise<TripFormState> {
+  if ((await getAccessProfile()) !== "full") {
+    return { error: "Full Atlas access is required." };
+  }
+
   const id = formValue(formData, "id");
 
   if (!id) {

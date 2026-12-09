@@ -1,6 +1,5 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 
 import {
@@ -14,7 +13,7 @@ import {
   updateRecurringCalendarEvent,
 } from "@/services/RecurringCalendarEventService";
 import { sendCalendarEventReminderNow } from "@/services/ReminderService";
-import { ACCESS_COOKIE_NAME, verifyAccessToken } from "@/lib/access-gate";
+import { getAccessProfile } from "@/lib/access-gate";
 import {
   createCalendarEventInputSchema,
   updateCalendarEventInputSchema,
@@ -54,6 +53,10 @@ export async function createCalendarEventAction(
   _prevState: CalendarEventFormState,
   formData: FormData,
 ): Promise<CalendarEventFormState> {
+  if ((await getAccessProfile()) !== "full") {
+    return { error: "Full Atlas access is required." };
+  }
+
   const parsed = createCalendarEventInputSchema.safeParse({
     title: formValue(formData, "title"),
     tag: formValue(formData, "tag"),
@@ -88,6 +91,10 @@ export async function updateCalendarEventAction(
   _prevState: CalendarEventFormState,
   formData: FormData,
 ): Promise<CalendarEventFormState> {
+  if ((await getAccessProfile()) !== "full") {
+    return { error: "Full Atlas access is required." };
+  }
+
   const parsed = updateCalendarEventInputSchema.safeParse({
     id: formValue(formData, "id"),
     title: formValue(formData, "title"),
@@ -123,6 +130,10 @@ export async function deleteCalendarEventAction(
   _prevState: CalendarEventFormState,
   formData: FormData,
 ): Promise<CalendarEventFormState> {
+  if ((await getAccessProfile()) !== "full") {
+    return { error: "Full Atlas access is required." };
+  }
+
   const id = formValue(formData, "id");
 
   if (!id) {
@@ -146,24 +157,12 @@ export interface SendReminderNowFormState {
   message?: string;
 }
 
-/**
- * v3.4.13 — the manual "Send reminder now" button in the event edit
- * modal. /calendar is the one PUBLIC page in this app (see
- * middleware.ts's PUBLIC_PATHS) — every other action above only ever
- * touches calendar data itself, but this one pushes a real message to
- * the household's own Telegram, a meaningfully bigger action. The
- * button is disabled client-side unless logged in, but a disabled
- * attribute is a UI nicety, not a security boundary (trivially
- * bypassed with a direct call to this action) — so this re-checks the
- * main app_access cookie itself before doing anything.
- */
 export async function sendCalendarEventReminderNowAction(
   _prevState: SendReminderNowFormState,
   formData: FormData,
 ): Promise<SendReminderNowFormState> {
-  const cookieStore = await cookies();
-  if (!verifyAccessToken(cookieStore.get(ACCESS_COOKIE_NAME)?.value)) {
-    return { error: "Log in to the main app first, then try again." };
+  if ((await getAccessProfile()) !== "full") {
+    return { error: "Full Atlas access is required." };
   }
 
   const id = formValue(formData, "id");
@@ -188,6 +187,10 @@ export async function createRecurringCalendarEventAction(
   _prevState: RecurringCalendarEventFormState,
   formData: FormData,
 ): Promise<RecurringCalendarEventFormState> {
+  if ((await getAccessProfile()) !== "full") {
+    return { error: "Full Atlas access is required." };
+  }
+
   const parsed = createRecurringCalendarEventInputSchema.safeParse({
     title: formValue(formData, "title"),
     people: eventPeople(formData),
@@ -223,6 +226,10 @@ export async function updateRecurringCalendarEventAction(
   _prevState: RecurringCalendarEventFormState,
   formData: FormData,
 ): Promise<RecurringCalendarEventFormState> {
+  if ((await getAccessProfile()) !== "full") {
+    return { error: "Full Atlas access is required." };
+  }
+
   const parsed = updateRecurringCalendarEventInputSchema.safeParse({
     id: formValue(formData, "id"),
     title: formValue(formData, "title"),
@@ -259,6 +266,10 @@ export async function deleteRecurringCalendarEventAction(
   _prevState: RecurringCalendarEventFormState,
   formData: FormData,
 ): Promise<RecurringCalendarEventFormState> {
+  if ((await getAccessProfile()) !== "full") {
+    return { error: "Full Atlas access is required." };
+  }
+
   const id = formValue(formData, "id");
 
   if (!id) {

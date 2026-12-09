@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { ArrowRight, ChevronDown, LockKeyhole, Plane } from "lucide-react";
 
 import { Hero } from "@/components/ui/hero";
@@ -10,7 +10,7 @@ import {
   travelFlightsByMonth,
   type Airport,
 } from "@/features/travel/flight-catalogue";
-import { ACCESS_COOKIE_NAME, verifyAccessToken } from "@/lib/access-gate";
+import { getAccessProfile } from "@/lib/access-gate";
 import { serverEnv } from "@/lib/env/server";
 
 export const dynamic = "force-dynamic";
@@ -196,7 +196,7 @@ function FlightMonths({
                               className="size-3"
                               aria-hidden="true"
                             />{" "}
-                            Sign in to view
+                            Full access required
                           </Link>
                         )}
                       </dd>
@@ -213,9 +213,9 @@ function FlightMonths({
 }
 
 export default async function TravelPage() {
-  const isLoggedIn = verifyAccessToken(
-    (await cookies()).get(ACCESS_COOKIE_NAME)?.value,
-  );
+  const profile = await getAccessProfile();
+  if (!profile) redirect("/login?next=%2Ftravel");
+  const isLoggedIn = profile === "full";
   let privatePnrs: Record<string, unknown> = {};
   if (isLoggedIn && serverEnv.ROHANA_TRAVEL_PNRS) {
     try {
@@ -231,7 +231,11 @@ export default async function TravelPage() {
 
   return (
     <div>
-      <Hero title="Travel" topRightAction={<ThemeToggleButton />} />
+      <Hero
+        title="Travel"
+        topRightAction={<ThemeToggleButton />}
+        sharedAccess={!isLoggedIn}
+      />
       <div className="mx-auto max-w-4xl space-y-7 px-4 py-6 sm:px-8 sm:py-9">
         {unavailable && (
           <p className="text-sm text-ink-faint">

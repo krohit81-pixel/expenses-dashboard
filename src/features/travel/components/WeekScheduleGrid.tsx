@@ -60,9 +60,9 @@ export function WeekScheduleGrid({
   schoolItems: SchoolCalendarItem[];
   calendarEvents: CalendarEvent[];
   visible: VisibilityFilter;
-  onTripClick: (tripId: string) => void;
-  onEventClick: (eventId: string) => void;
-  onRecurringClick: (ruleId: string) => void;
+  onTripClick?: (tripId: string) => void;
+  onEventClick?: (eventId: string) => void;
+  onRecurringClick?: (ruleId: string) => void;
 }) {
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);

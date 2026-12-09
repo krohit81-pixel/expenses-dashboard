@@ -87,6 +87,7 @@ const serverEnvSchema = z.object({
   APP_ACCESS_PASSWORD: z
     .string()
     .min(6, "APP_ACCESS_PASSWORD must be at least 6 characters"),
+  APP_SHARED_ACCESS_PASSWORD: z.string().optional(),
   APP_SESSION_SECRET: z
     .string()
     .min(
@@ -211,6 +212,7 @@ function parseServerEnv() {
     AXIS_STATEMENT_PASSWORD: process.env.AXIS_STATEMENT_PASSWORD,
     ICICI_STATEMENT_PASSWORD: process.env.ICICI_STATEMENT_PASSWORD,
     APP_ACCESS_PASSWORD: process.env.APP_ACCESS_PASSWORD,
+    APP_SHARED_ACCESS_PASSWORD: process.env.APP_SHARED_ACCESS_PASSWORD,
     APP_SESSION_SECRET: process.env.APP_SESSION_SECRET,
     TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
     PERSONAL_ASSISTANT_CHAT_ID: process.env.PERSONAL_ASSISTANT_CHAT_ID,

@@ -1,6 +1,8 @@
 import Image from "next/image";
 import type { Metadata } from "next";
 
+import { logoutAction } from "@/features/access-gate/api/actions";
+import { getAccessProfile } from "@/lib/access-gate";
 import { LoginForm } from "@/features/access-gate/components/LoginForm";
 
 export const metadata: Metadata = {
@@ -12,7 +14,10 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  const { next } = await searchParams;
+  const [{ next }, profile] = await Promise.all([
+    searchParams,
+    getAccessProfile(),
+  ]);
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-[hsl(var(--hero-1))] to-[hsl(var(--hero-2))] px-5">
@@ -42,20 +47,13 @@ export default async function LoginPage({
           Enter the password to continue.
         </p>
         <LoginForm next={next ?? "/home"} />
-
-        <div className="my-6 flex items-center gap-3 text-[11px] font-semibold text-white/30">
-          <span className="h-px flex-1 bg-white/15" />
-          OR
-          <span className="h-px flex-1 bg-white/15" />
-        </div>
-
-        <a
-          href="/calendar"
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-white/25 font-display text-sm font-bold text-white transition-colors hover:bg-white/10"
-        >
-          View the shared calendar
-        </a>
-        <p className="mt-2.5 text-xs text-white/40">No password needed.</p>
+        {profile && (
+          <form action={logoutAction} className="mt-5">
+            <button className="text-sm text-white/75 underline underline-offset-4">
+              Sign out
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );

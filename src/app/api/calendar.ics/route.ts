@@ -5,6 +5,7 @@ import { listCalendarEvents } from "@/services/CalendarEventService";
 import { listRecurringCalendarEvents } from "@/services/RecurringCalendarEventService";
 import { listTrips } from "@/services/TripService";
 import { buildSchoolCalendarItems } from "@/features/travel/school-items";
+import { getAccessProfile, verifyCalendarFeedKey } from "@/lib/access-gate";
 import { buildCalendarFeedEvents } from "@/lib/ical/build-calendar-feed";
 
 // ical-generator constructs real Date objects and does its own text
@@ -12,20 +13,16 @@ import { buildCalendarFeedEvents } from "@/lib/ical/build-calendar-feed";
 // established default runtime for this app's other route handlers.
 export const runtime = "nodejs";
 
-/**
- * v3.6.4 — a live, subscribable iCal feed of everything shown on the
- * public /calendar page (trips, the static Ahaana/Rohana school
- * calendars, manual events, recurring class rules), for Apple/Google
- * Calendar's own "subscribe from URL" flow — see
- * lib/ical/build-calendar-feed.ts for how each source becomes a VEVENT.
- *
- * Public route (see middleware.ts's PUBLIC_PATHS), same reasoning
- * /calendar itself is already public: a calendar app's background
- * refresh has no way to carry the access-gate cookie, and this feed
- * contains nothing /calendar doesn't already show anyone with the
- * link.
- */
-export async function GET() {
+// Native calendar clients use the private subscription key instead of a cookie.
+export async function GET(request: Request) {
+  const key = new URL(request.url).searchParams.get("key");
+  if (!verifyCalendarFeedKey(key) && !(await getAccessProfile())) {
+    return new NextResponse(null, {
+      status: 401,
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
+
   const [trips, calendarEvents, recurringRules] = await Promise.all([
     listTrips(),
     listCalendarEvents(),
@@ -62,6 +59,8 @@ export async function GET() {
 
   return new NextResponse(calendar.toString(), {
     headers: {
+      "Cache-Control": "private, no-store",
+      "Referrer-Policy": "no-referrer",
       "Content-Type": "text/calendar; charset=utf-8",
     },
   });

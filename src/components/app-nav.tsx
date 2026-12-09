@@ -103,13 +103,30 @@ function isActive(pathname: string, href: string): boolean {
 /** Desktop nav — lives in the shared (app)/layout.tsx, present on every page regardless of whether that page has a Hero. */
 /** v1.1.6: label text bumped 13px -> 14.5px, alongside the same bump on BottomNav below, at the user's request. */
 /** v1.2: gained the same stroke icons BottomNav already had — TopNav never had icons at all (not a regression, just never built with them), which read as missing/broken on iPad and Mac where TopNav is what's visible. */
-export function TopNav() {
+function isDisabled(href: string, sharedAccess: boolean) {
+  return sharedAccess && href !== "/calendar" && href !== "/travel";
+}
+
+export function TopNav({ sharedAccess }: { sharedAccess: boolean }) {
   const pathname = usePathname();
 
   return (
     <nav aria-label="Primary" className="hidden items-center gap-1.5 sm:flex">
       {PRIMARY_ITEMS.map((item) => {
         const active = isActive(pathname, item.href);
+        if (isDisabled(item.href, sharedAccess)) {
+          return (
+            <span
+              key={item.href}
+              role="link"
+              aria-disabled="true"
+              className="flex items-center gap-1.5 px-3.5 py-2 font-display text-[14.5px] font-semibold text-ink-faint opacity-50"
+            >
+              <item.icon className="size-[17px]" aria-hidden="true" />
+              {item.label}
+            </span>
+          );
+        }
         return (
           <Link
             key={item.href}
@@ -148,7 +165,7 @@ export function TopNav() {
  * device-mandated gap protecting the home-indicator gesture area, not
  * the bug being fixed here.
  */
-export function BottomNav() {
+export function BottomNav({ sharedAccess }: { sharedAccess: boolean }) {
   const pathname = usePathname();
 
   return (
@@ -160,6 +177,29 @@ export function BottomNav() {
       <ul className="grid grid-cols-5">
         {PRIMARY_ITEMS.map((item) => {
           const active = isActive(pathname, item.href);
+          if (isDisabled(item.href, sharedAccess)) {
+            return (
+              <li key={item.href}>
+                <span
+                  role="link"
+                  aria-disabled="true"
+                  aria-label={item.label}
+                  className="flex min-h-[53px] flex-col items-center justify-center gap-1 font-display text-[11.5px] font-semibold text-ink-faint opacity-50"
+                >
+                  {item.href === "/log" ? (
+                    <span className="grid size-9 place-items-center rounded-xl border border-line">
+                      <Plus className="size-5" aria-hidden="true" />
+                    </span>
+                  ) : (
+                    <>
+                      <item.icon className="size-[21px]" aria-hidden="true" />
+                      {item.label}
+                    </>
+                  )}
+                </span>
+              </li>
+            );
+          }
           if (item.href === "/log") {
             return (
               <li key={item.href}>

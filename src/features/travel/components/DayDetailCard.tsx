@@ -85,9 +85,9 @@ export function DayDetailCard({
   calendarEvents: CalendarEvent[];
   recurringOccurrences: RecurringOccurrence[];
   visible: VisibilityFilter;
-  onTripClick: (tripId: string) => void;
-  onEventClick: (eventId: string) => void;
-  onRecurringClick: (ruleId: string) => void;
+  onTripClick?: (tripId: string) => void;
+  onEventClick?: (eventId: string) => void;
+  onRecurringClick?: (ruleId: string) => void;
 }) {
   const chips = chipsForDate(
     date,
@@ -106,8 +106,8 @@ export function DayDetailCard({
     .sort((a, b) => a.startTime.localeCompare(b.startTime));
 
   function handleClick(chip: Chip) {
-    if (chip.kind === "trip") onTripClick(chip.trip.id);
-    else if (chip.kind === "manual") onEventClick(chip.event.id);
+    if (chip.kind === "trip") onTripClick?.(chip.trip.id);
+    else if (chip.kind === "manual") onEventClick?.(chip.event.id);
   }
 
   const { day, month, weekday } = formatHeading(date);
@@ -128,7 +128,10 @@ export function DayDetailCard({
           </div>
           <div className="mb-2 space-y-1">
             {allDay.map((chip) => {
-              const clickable = chip.kind !== "school";
+              const clickable =
+                chip.kind === "trip"
+                  ? !!onTripClick
+                  : chip.kind === "manual" && !!onEventClick;
               return (
                 <button
                   key={chip.key}
@@ -176,8 +179,9 @@ export function DayDetailCard({
             <button
               key={occ.key}
               type="button"
-              onClick={() => onRecurringClick(occ.ruleId)}
-              className="flex w-full items-center gap-2.5 rounded-[10px] px-1 py-1.5 text-left hover:bg-surface"
+              disabled={!onRecurringClick}
+              onClick={() => onRecurringClick?.(occ.ruleId)}
+              className="flex w-full items-center gap-2.5 rounded-[10px] px-1 py-1.5 text-left enabled:hover:bg-surface"
             >
               <span className="shrink-0 whitespace-nowrap text-[10px] font-bold text-ink-faint">
                 {formatTimeRange(occ.startTime, occ.endTime)}
