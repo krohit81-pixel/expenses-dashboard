@@ -134,18 +134,78 @@ const boldHeadings = new Set([
   "General notifications",
 ]);
 
+const month = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)`;
+const weekday = String.raw`(?:(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?),?\s+)?`;
+const day = String.raw`(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?`;
+const year = String.raw`(?:[ ,]+(?:20\d{2}|['’]\d{2}))?`;
+const span = String.raw`(?:\s*(?:[–—-]|\bto\b)\s*)`;
+const dayMonth = String.raw`${day}\s+${month}\b${year}`;
+const noticeDate = new RegExp(
+  String.raw`\b${weekday}(?:(?:${dayMonth}${span}${dayMonth})|(?:${day}${span}${dayMonth})|${dayMonth}|(?:${month}\s+${day}\b${year}))`,
+  "giu",
+);
+
+function escapeHtml(value: string) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function noticeHtml(notice: string) {
+  const dates = [...notice.matchAll(noticeDate)];
+  const date = dates[0];
+  if (!date) return `• ${escapeHtml(notice)}`;
+
+  const before = notice.slice(0, date.index);
+  const after = notice.slice(date.index + date[0].length);
+  const qualifier = before.match(
+    /\b((?:is|are) (?:due|scheduled (?:for|from|on))|by|on|from)\s*$/i,
+  );
+  // Keep dates in context when a notice gives multiple dates or the
+  // date is part of a time, condition, or other sentence that needs it.
+  if (
+    dates.length !== 1 ||
+    !qualifier ||
+    /^(?:\s*(?:,?\s+at\b|and\b|or\b|onwards\b|until\b)|\s*\/)/i.test(after)
+  ) {
+    let cursor = 0;
+    const highlighted = dates.map((match) => {
+      const part = escapeHtml(notice.slice(cursor, match.index));
+      cursor = match.index + match[0].length;
+      return `${part}<b>${escapeHtml(match[0])}</b>`;
+    });
+    return `• ${highlighted.join("")}${escapeHtml(notice.slice(cursor))}`;
+  }
+
+  const details =
+    `${before.slice(0, qualifier.index).trimEnd()}${after}`.trim();
+  if (!details || /^[.!?,:;]+$/.test(details))
+    return `• <b>${escapeHtml(date[0])}</b>`;
+  const label = /by|due/i.test(qualifier[1]) ? "Due " : "";
+  return `• <b>${label}${escapeHtml(date[0])}</b> · ${escapeHtml(details)}`;
+}
+
 export function schoolDigestHtml(title: string, body: string) {
-  const escape = (value: string) =>
-    value
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;");
-  const lines = body
-    .split("\n")
-    .map((line) =>
-      boldHeadings.has(line) || /^School mails · /u.test(line)
-        ? `<b>${escape(line)}</b>`
-        : escape(line),
-    );
-  return [`<b>${escape(title)}</b>`, ...lines].join("\n");
+  const lines = body.trim().split("\n");
+  const stamp = lines[0]?.match(/^School mails · (.+)$/u)?.[1];
+  const part = title.match(/\((\d+\/\d+)\)$/)?.[1];
+  const header = stamp
+    ? `${stamp} · School mails${part && part !== "1/1" ? ` (${part})` : ""}`
+    : title;
+
+  const formatted = (stamp ? lines.slice(1) : lines).map(
+    (line, index, list) => {
+      if (boldHeadings.has(line)) return `<b>${escapeHtml(line)}</b>`;
+      if (/^(?:Period: |\d+ unique emails?\b)/u.test(line)) {
+        return `<i>${escapeHtml(line)}</i>`;
+      }
+      if (!line.startsWith("• ")) return escapeHtml(line);
+      return (
+        (list[index - 1]?.startsWith("• ") ? "\n" : "") +
+        noticeHtml(line.slice(2))
+      );
+    },
+  );
+  return [`<b>${escapeHtml(header)}</b>`, ...formatted].join("\n");
 }
