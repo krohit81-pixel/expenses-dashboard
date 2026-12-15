@@ -114,6 +114,9 @@ export async function runReportJob(
     };
   if (!(await deps.store.update(end, "ready", { status: "sending" })))
     return { status: "busy" as const };
+  const digestParts = record.chunks.filter(
+    (chunk) => !isTelegramSchoolReminderCommand(chunk),
+  ).length;
   try {
     for (let part = record.sent_parts; part < record.chunks.length; part++) {
       if (deps.shouldPause?.()) {
@@ -137,7 +140,9 @@ export async function runReportJob(
         record.target,
         isTelegramSchoolReminderCommand(chunk)
           ? ""
-          : `School mails (${part + 1}/${record.chunks.length})`,
+          : digestParts === 1
+            ? "School mails"
+            : `School mails (${part + 1}/${digestParts})`,
         chunk,
       );
       record.delivery_ids.push(id);

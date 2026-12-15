@@ -663,14 +663,18 @@ export async function buildReport(
 /** Small enough even after the existing Telegram provider escapes Markdown. */
 export function reportChunks(report: string): string[] {
   const chunks: string[] = [];
-  let current = "";
-  for (const character of report) {
-    if ((current + character).length > 1600) {
-      chunks.push(current);
-      current = "";
-    }
-    current += character;
+  let remaining = report;
+  while (remaining.length > 1600) {
+    const newline = remaining.lastIndexOf("\n", 1599);
+    const split =
+      newline >= 0
+        ? newline + 1
+        : /[\ud800-\udbff]/.test(remaining[1599])
+          ? 1599
+          : 1600;
+    chunks.push(remaining.slice(0, split));
+    remaining = remaining.slice(split);
   }
-  if (current) chunks.push(current);
+  if (remaining) chunks.push(remaining);
   return chunks;
 }
