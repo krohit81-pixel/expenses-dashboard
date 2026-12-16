@@ -51,7 +51,8 @@ export default async function SchoolEmailPage() {
         generation.
       </p>
       <p className="text-sm">
-        Daily schedule: 4:00 am India time. Telegram delivery is{" "}
+        Daily run scheduled for 5:30 a.m. India time. The report covers mail
+        received through 4:00 a.m. Telegram delivery is{" "}
         {settings.reportEnabled
           ? "enabled in configuration"
           : "disabled until SCHOOL_MAIL_REPORT_ENABLED=true"}

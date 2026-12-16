@@ -6,7 +6,7 @@
     },
     {
       "path": "/api/cron/school-mails",
-      "schedule": "30 22 * * *"
+      "schedule": "0 0 * * *"
     },
     {
       "path": "/api/cron/work-priorities",

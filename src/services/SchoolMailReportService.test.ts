@@ -78,9 +78,7 @@ describe("combined School mails workflow", () => {
     mocks.read
       .mockResolvedValueOnce({ messages: [], moreCandidates: false })
       .mockRejectedValueOnce(new Error("Yahoo expired"));
-    await expect(previewSchoolReport()).rejects.toThrow(
-      "One or more mailboxes",
-    );
+    await expect(previewSchoolReport()).rejects.toThrow("Could not read Yahoo");
     expect(mocks.generate).not.toHaveBeenCalled();
   });
   it("refuses reporting when input bounds would omit emails", async () => {
@@ -165,9 +163,7 @@ describe("combined School mails workflow", () => {
     mocks.read
       .mockResolvedValueOnce({ messages: [], moreCandidates: false })
       .mockRejectedValueOnce(new Error("Authentication failed"));
-    await expect(previewSchoolReport()).rejects.toThrow(
-      "One or more mailboxes",
-    );
+    await expect(previewSchoolReport()).rejects.toThrow("Could not read Yahoo");
     expect(mocks.read).toHaveBeenCalledTimes(2);
     expect(mocks.generate).not.toHaveBeenCalled();
   });

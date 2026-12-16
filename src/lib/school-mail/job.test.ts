@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { SchoolMailError } from "./reader";
 import { runReportJob, type ReportRecord, type ReportStore } from "./job";
 const now = new Date("2026-11-28T00:00:00Z");
 function setup() {
@@ -117,11 +118,22 @@ describe("durable daily report delivery", () => {
   });
   it("does not send on mailbox/LLM failure and can safely retry preparation", async () => {
     const { deps, get } = setup();
-    deps.prepare.mockRejectedValueOnce(new Error("mailbox unavailable"));
+    deps.prepare.mockRejectedValueOnce(
+      new SchoolMailError("AI report generation failed (HTTP 429)."),
+    );
     expect((await runReportJob(deps, now)).status).toBe("failed");
     expect(get().status).toBe("failed");
+    expect(get().error).toBe("AI report generation failed (HTTP 429).");
     expect(deps.send).not.toHaveBeenCalled();
     expect((await runReportJob(deps, now)).status).toBe("sent");
+  });
+  it("shows which stage failed without saving unexpected error details", async () => {
+    const { deps, get } = setup();
+    deps.getTarget.mockRejectedValueOnce(new Error("internal details"));
+    expect((await runReportJob(deps, now)).status).toBe("failed");
+    expect(get().error).toContain("Could not verify the Telegram destination");
+    expect(get().error).not.toContain("internal details");
+    expect(deps.prepare).not.toHaveBeenCalled();
   });
   it("holds uncertain delivery for review rather than duplicating earlier successful parts", async () => {
     const { deps, get } = setup();

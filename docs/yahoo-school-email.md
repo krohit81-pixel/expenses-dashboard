@@ -104,9 +104,8 @@ flagged for original-email review. ManageBac discussion links are never opened.
 
 ## Daily schedule, reports and delivery
 
-Proposed `vercel.json` schedule: `30 22 * * *` UTC = **04:00 Asia/Kolkata the next
-morning**. Vercel scheduling is best-effort; check the hosting plan's cron timing
-precision and maximum function duration before enabling. The route is
+The `vercel.json` schedule runs at 00:00 UTC daily (**5:30 a.m. India time**).
+Vercel Hobby can start the job later within the scheduled hour. The route is
 `/api/cron/school-mails`, protected with existing `CRON_SECRET`, Node runtime,
 300-second maximum duration. The original weekly cron is retained.
 
