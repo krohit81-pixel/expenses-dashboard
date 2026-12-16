@@ -1,3 +1,4 @@
+import { SchoolMailError } from "./reader";
 import type { ReportWindow } from "./report";
 import { dailyWindow, reportChunks } from "./report";
 import {
@@ -78,15 +79,24 @@ export async function runReportJob(
   }
   const end = record.window_end;
   if (record.status === "preparing") {
+    let stageError =
+      "Could not verify the Telegram destination. Check Telegram settings in Atlas.";
     try {
       const target = await deps.getTarget();
+      stageError =
+        "Could not prepare the school report. Check the inbox connections and try a report preview in Email settings.";
       const report = await deps.prepare({
         start: new Date(record.window_start),
         end: new Date(end),
       });
       const { digest, commands } = splitTelegramSchoolDigest(report, now);
       const chunks = [...reportChunks(digest), ...commands];
-      if (!chunks.length) throw new Error("Empty report");
+      if (!chunks.length) {
+        throw new SchoolMailError(
+          "The prepared school report had no content to send.",
+        );
+      }
+      stageError = "Could not save the prepared school report.";
       if (
         !(await deps.store.update(end, "preparing", {
           status: "ready",
@@ -97,11 +107,10 @@ export async function runReportJob(
       )
         return { status: "busy" as const };
       record = { ...record, status: "ready", report, chunks, target };
-    } catch {
+    } catch (error) {
       await deps.store.update(end, "preparing", {
         status: "failed",
-        error:
-          "Could not prepare the complete report. Check both mailboxes, sender filters, LLM and Telegram configuration.",
+        error: error instanceof SchoolMailError ? error.message : stageError,
       });
       return { status: "failed" as const };
     }

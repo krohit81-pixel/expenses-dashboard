@@ -65,10 +65,16 @@ async function generateSchoolPreview(
   const results = await Promise.allSettled(
     accounts.map((a) => readSchoolMailbox(a, "read", undefined, window)),
   );
-  if (results.some((r) => r.status === "rejected"))
-    throw new SchoolMailError(
-      "One or more mailboxes could not be read. Check credentials, folders and sender filters; no complete report was generated.",
-    );
+  const mailboxErrors = results.flatMap((result, index) => {
+    if (result.status === "fulfilled") return [];
+    if (result.reason instanceof SchoolMailError)
+      return [result.reason.message];
+    const mailbox = accounts[index].provider === "gmail" ? "Gmail" : "Yahoo";
+    return [
+      `Could not read ${mailbox}. Check its connection in Email settings.`,
+    ];
+  });
+  if (mailboxErrors.length) throw new SchoolMailError(mailboxErrors.join(" "));
   const batches = results.map((r) =>
     r.status === "fulfilled" ? r.value : null,
   );
@@ -79,7 +85,9 @@ async function generateSchoolPreview(
   const messages = await enrichImageText(
     batches.flatMap((r) => r!.messages),
     callConfiguredImageProvider,
-  );
+  ).catch(() => {
+    throw new SchoolMailError("Could not process images in the school emails.");
+  });
   let previewError: string | undefined;
   let report = await buildReport(messages, window, (prompt, signal) =>
     callConfiguredProvider(
