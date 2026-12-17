@@ -10,7 +10,7 @@ const { env, hourly, daily } = vi.hoisted(() => ({
     APP_SESSION_SECRET: "test-session-secret",
   },
   hourly: vi.fn(async () => ({ sent: 0, failed: 0 })),
-  daily: vi.fn(async (_date: string) => ({ sent: 0, failed: 0 })),
+  daily: vi.fn(async () => ({ sent: 0, failed: 0 })),
 }));
 vi.mock("@/lib/env/server", () => ({ serverEnv: env }));
 vi.mock("@/services/ReminderService", () => ({
