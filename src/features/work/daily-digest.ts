@@ -28,7 +28,7 @@ const digestItem = (entry: WorkRecord) => {
 
 export async function buildDailyWorkDigest(now: Date) {
   const { today, sunday } = weekBounds(now);
-  const refresh = Date.parse(today + "T04:00:00+05:30");
+  const dayStart = Date.parse(today + "T00:00:00+05:30");
   const dateKey = today.replaceAll("-", "");
   const [actions, initiatives, briefings] = await Promise.all([
     readWork("actions", { limit: 60 }),
@@ -39,10 +39,11 @@ export async function buildDailyWorkDigest(now: Date) {
   ]);
   // as_of can be the source discussion date. The day key identifies the
   // report date even when the notes came from yesterday's meetings.
+  // A same-day save can complete before the nominal 4 a.m. refresh.
   const briefing = briefings?.records.find(
     (row) =>
       row.record_key === `day-${dateKey}` &&
-      Date.parse(row.updated_at) >= refresh &&
+      Date.parse(row.updated_at) >= dayStart &&
       Date.parse(row.updated_at) <= now.valueOf() &&
       row.summary.trim(),
   );
@@ -104,7 +105,7 @@ export async function buildDailyWorkDigest(now: Date) {
     latest === undefined
       ? "No priority data update recorded."
       : `Latest priority data: ${updateLabel.format(latest)} IST.`;
-  const stale = latest !== undefined && latest < refresh;
+  const stale = latest !== undefined && latest < dayStart;
   const body = [
     `${formatDay(today)} · week ends ${formatDay(sunday)}`,
     ...(focusText
@@ -124,9 +125,7 @@ export async function buildDailyWorkDigest(now: Date) {
       : []),
     "",
     dataUpdate,
-    ...(stale
-      ? ["No priority data update recorded since 4:00 a.m. IST today."]
-      : []),
+    ...(stale ? ["No priority data update recorded today (IST)."] : []),
     ...(cut ? ["See Mizuho Priorities in Atlas for the full list."] : []),
   ].join("\n");
   return { today, title: "Mizuho Priorities", body };

@@ -72,45 +72,55 @@ it("uses the IST report day and keeps imported items out of confirmed priorities
   expect(report.body).toContain("Confirmed deadlines\n• P1 · Review the plan");
   expect(report.body).toContain("Needs confirmation\n• P1 · Imported item");
   expect(report.body).not.toContain("Private note");
-  expect(report.body).not.toContain("No priority data update recorded since");
+  expect(report.body).not.toContain("No priority data update recorded today");
 });
 
-it("leads with the saved daily briefing even when the source meeting was yesterday", async () => {
-  const nextDay = new Date("2026-12-01T23:30:00Z");
-  const daily = {
-    ...row,
-    record_key: "day-20261202",
-    as_of: "2026-12-01",
-    updated_at: "2026-12-01T22:31:00Z",
-    status: "needs_review",
-    summary:
-      "Suggested focus: Prepare for the leadership visit; validate the 17 March 2027 vendor exit target; review hiring, UAT readiness and mentoring feedback.",
-  };
-  const records = Array.from({ length: 13 }, (_, index) => ({
-    ...row,
-    record_key: `action-${index}`,
-    title: `Review item ${index + 1}`,
-    status: "needs_review",
-  }));
-  mocks.read.mockImplementation(async (kind) => ({
-    records: kind === "briefings" ? [daily] : kind === "actions" ? records : [],
-    total: kind === "briefings" ? 1 : kind === "actions" ? records.length : 0,
-    last_updated: row.updated_at,
-  }));
+it.each([
+  "2026-12-01T22:31:00Z",
+  "2026-12-01T22:29:59.765682Z",
+  "2026-12-01T22:28:00Z",
+])(
+  "leads with the daily briefing saved at %s for yesterday’s meeting",
+  async (updatedAt) => {
+    const nextDay = new Date("2026-12-01T23:30:00Z");
+    const daily = {
+      ...row,
+      record_key: "day-20261202",
+      as_of: "2026-12-01",
+      updated_at: updatedAt,
+      status: "needs_review",
+      summary:
+        "Suggested focus: Prepare for the leadership visit; validate the 17 March 2027 vendor exit target; review hiring, UAT readiness and mentoring feedback.",
+    };
+    const records = Array.from({ length: 13 }, (_, index) => ({
+      ...row,
+      record_key: `action-${index}`,
+      title: `Review item ${index + 1}`,
+      status: "needs_review",
+    }));
+    mocks.read.mockImplementation(async (kind) => ({
+      records:
+        kind === "briefings" ? [daily] : kind === "actions" ? records : [],
+      total: kind === "briefings" ? 1 : kind === "actions" ? records.length : 0,
+      last_updated: row.updated_at,
+    }));
 
-  const { body } = await buildDailyWorkDigest(nextDay);
-  expect(mocks.read).toHaveBeenCalledWith("briefings", {
-    terms: ["day", "20261202"],
-    limit: 6,
-  });
-  expect(body).toContain(
-    "Suggested focus\nPrepare for the leadership visit; validate the 17 March 2027 vendor exit target; review hiring, UAT readiness and mentoring feedback.",
-  );
-  expect(body).toContain("Needs confirmation (13 total)\n• P1 · Review item 1");
-  expect(body).not.toContain("Confirmed deadlines");
-  expect(body).not.toContain("Review item 3");
-  expect(body).not.toContain("No priority data update recorded since");
-});
+    const { body } = await buildDailyWorkDigest(nextDay);
+    expect(mocks.read).toHaveBeenCalledWith("briefings", {
+      terms: ["day", "20261202"],
+      limit: 6,
+    });
+    expect(body).toContain(
+      "Suggested focus\nPrepare for the leadership visit; validate the 17 March 2027 vendor exit target; review hiring, UAT readiness and mentoring feedback.",
+    );
+    expect(body).toContain(
+      "Needs confirmation (13 total)\n• P1 · Review item 1",
+    );
+    expect(body).not.toContain("Confirmed deadlines");
+    expect(body).not.toContain("Review item 3");
+    expect(body).not.toContain("No priority data update recorded today");
+  },
+);
 
 it("omits older and weekly briefings and retains confirmed deadlines if the briefing read fails", async () => {
   mocks.read.mockResolvedValueOnce({
@@ -130,11 +140,17 @@ it("omits older and weekly briefings and retains confirmed deadlines if the brie
       {
         ...row,
         record_key: "day-20261201",
-        summary: "Focus written before refresh",
-        updated_at: "2026-11-30T22:29:00Z",
+        summary: "Focus written on the previous IST day",
+        updated_at: "2026-11-30T18:29:59Z",
+      },
+      {
+        ...row,
+        record_key: "day-20261201",
+        summary: "Focus timestamped after dispatch",
+        updated_at: "2026-11-30T23:30:01Z",
       },
     ],
-    total: 3,
+    total: 4,
     last_updated: row.updated_at,
   });
   expect((await buildDailyWorkDigest(now)).body).not.toContain(
@@ -151,14 +167,14 @@ it("omits older and weekly briefings and retains confirmed deadlines if the brie
   expect(body).toContain("Confirmed deadlines\n• P1 · Review the plan");
 });
 
-it("labels a digest when the priority data predates the 4 a.m. refresh", async () => {
+it("labels a digest when the priority data predates the IST report day", async () => {
   mocks.read.mockResolvedValue({
     records: [],
     total: 0,
-    last_updated: "2026-11-30T22:00:00Z",
+    last_updated: "2026-11-30T18:29:00Z",
   });
   expect((await buildDailyWorkDigest(now)).body).toContain(
-    "No priority data update recorded since 4:00 a.m. IST today.",
+    "No priority data update recorded today (IST).",
   );
 });
 
