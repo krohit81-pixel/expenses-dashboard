@@ -345,6 +345,61 @@ export function parseReminderMessage(
   };
 }
 
+const MONTHS = [
+  "january", "february", "march", "april", "may", "june",
+  "july", "august", "september", "october", "november", "december",
+];
+const DATE_WORDS = String.raw`(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})(?:\s+(\d{4}))?`;
+const SUBJECT_WORDS = String.raw`(?:for|about)\s+`;
+const DATE_FIRST = new RegExp(`^on ${DATE_WORDS} ${SUBJECT_WORDS}(.+)$`, "i");
+const SUBJECT_FIRST = new RegExp(
+  `^${SUBJECT_WORDS}(.+?) (due on|on) ${DATE_WORDS}(?: (one|a|\\d{1,3}) days? (?:in advance|beforehand|before))?$`,
+  "i",
+);
+
+/** Handle unambiguous date-only requests before calling the AI provider. */
+function parseExplicitDateReminder(
+  message: string,
+  senderFirstName: string,
+  messageSentAt: Date,
+): ParseReminderResult | undefined {
+  const request = message.trim().replace(/\s+/g, " ").replace(/[.!]$/, "");
+  const command = request.match(/^(?:atlas[, ]+)?remind (\S+) (.+)$/i);
+  if (!command) return;
+  const [, recipient, instruction] = command;
+  const person = recipient.toLowerCase() === "me"
+    ? canonicalizePersonName(senderFirstName)
+    : knownTravelers().find((name) => name.toLowerCase() === recipient.toLowerCase());
+  if (!person) return;
+
+  const dateFirst = instruction.match(DATE_FIRST);
+  const subjectFirst = instruction.match(SUBJECT_FIRST);
+  if (!dateFirst && !subjectFirst) return;
+  const [day, month, year] = dateFirst?.slice(1, 4) ?? subjectFirst?.slice(3, 6) ?? [];
+  const title = (dateFirst?.[4] ?? subjectFirst?.[1] ?? "").trim().replace(/^["“]|["”]$/g, "").trim();
+  if (!title || title.length > 200 || /\b(?:and remind|before|in advance|tomorrow|today|next week|\d{1,2}:\d{2}|\d\s*(?:am|pm))\b/i.test(title)) return;
+
+  const monthName = month.toLowerCase();
+  const monthIndex = MONTHS.findIndex(
+    (name) => name === monthName || name.slice(0, 3) === monthName ||
+      (name === "september" && monthName === "sept"),
+  );
+  if (monthIndex < 0) return;
+  const today = todayISODate(messageSentAt);
+  const date = `${year ?? today.slice(0, 4)}-${String(monthIndex + 1).padStart(2, "0")}-${day.padStart(2, "0")}`;
+  const instant = new Date(date + "T00:00:00Z");
+  if (!Number.isFinite(+instant) || instant.toISOString().slice(0, 10) !== date || date < today) return;
+
+  const lead = subjectFirst?.[6]?.toLowerCase();
+  const leadDays = lead === "one" || lead === "a" ? 1 : lead ? Number(lead) : dateFirst ? 0 : 1;
+  if (leadDays > 365) return;
+  return parseReminderMessage(
+    JSON.stringify({ title, date, people: [person], leadDays }),
+    senderFirstName,
+    messageSentAt,
+  );
+}
+
 /**
  * Orchestrator — builds the prompt (today's date via todayISODate() so
  * the model can resolve relative phrases), calls the configured AI
@@ -357,7 +412,10 @@ export async function extractReminderFromMessage(
   senderFirstName: string,
   messageSentAt: Date,
 ): Promise<ParseReminderResult> {
-  const prompt = buildPrompt(messageText, senderFirstName, todayISODate());
+  const explicit = parseExplicitDateReminder(messageText, senderFirstName, messageSentAt);
+  if (explicit) return explicit;
+
+  const prompt = buildPrompt(messageText, senderFirstName, todayISODate(messageSentAt));
 
   let responseText: string | null;
   try {
