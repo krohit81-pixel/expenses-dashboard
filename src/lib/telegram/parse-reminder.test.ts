@@ -15,7 +15,7 @@ vi.mock("@/lib/env/server", () => ({
   },
 }));
 
-import { parseReminderMessage } from "./parse-reminder";
+import { extractReminderFromMessage, parseReminderMessage } from "./parse-reminder";
 
 // 2026-09-05T06:15:00Z is 11:45 AM IST — the exact real-world moment
 // behind the v3.7.1/v3.7.2 "remind me in 1 hour" household report
@@ -356,5 +356,27 @@ describe('parseReminderMessage — delay-from-now ("remind me in N hours/minutes
     // never been set.
     expect(result.event.startDate).toBe("2026-09-12");
     expect(result.event.startTime).toBe("08:00");
+  });
+});
+
+describe("explicit date-only Telegram requests", () => {
+  it.each([
+    ["Atlas remind Rohana for academic plan declaration on 28 December one day in advance", "2026-12-28", 1],
+    ["Remind me on 27 dec for academic plan declaration", "2026-12-27", 0],
+    ["Remind Rohana for “academic plan declaration ” due on 27 Dec", "2026-12-27", 1],
+  ])("handles %s without an AI response", async (message, startDate, remindLeadDays) => {
+    await expect(
+      extractReminderFromMessage(message, "Rohana", new Date("2026-12-21T09:20:00Z")),
+    ).resolves.toMatchObject({
+      ok: true,
+      event: {
+        title: "academic plan declaration",
+        people: ["Rohana"],
+        startDate,
+        startTime: null,
+        remindLeadDays,
+        remindLeadHours: null,
+      },
+    });
   });
 });
