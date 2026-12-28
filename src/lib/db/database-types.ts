@@ -1797,6 +1797,32 @@ export type Database = {
         };
         Relationships: [];
       };
+      weekly_infographic_deliveries: {
+        Row: {
+          user_id: string;
+          week_start: string;
+          image_base64: string;
+          caption: string;
+          status: string;
+          created_at: string;
+          claimed_at: string | null;
+          finished_at: string | null;
+          provider_message_id: string | null;
+        };
+        Insert: {
+          user_id: string;
+          week_start: string;
+          image_base64: string;
+          caption: string;
+          status?: string;
+          created_at?: string;
+          claimed_at?: string | null;
+          finished_at?: string | null;
+          provider_message_id?: string | null;
+        };
+        Update: Partial<Database["finance"]["Tables"]["weekly_infographic_deliveries"]["Insert"]>;
+        Relationships: [];
+      };
       atlas_home_priorities: {
         Row: { user_id: string; generated_at: string; day_from: string; day_through: string; report: string };
         Insert: { user_id: string; generated_at: string; day_from: string; day_through: string; report: string };
