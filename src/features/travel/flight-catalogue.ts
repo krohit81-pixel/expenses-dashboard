@@ -123,13 +123,18 @@ export async function travelFlightsByMonth(
         : offset === "+08:00"
           ? "UTC+08:00"
           : `UTC${offset}`;
+    // An explicitly reissued ticket can replace a legacy catalogue entry even
+    // when its flight number or date changes. Keep the replacement itinerary
+    // in the private imported-flight record, not in the source catalogue.
+    const supersedesOriginalId = row.details.supersedesOriginalId;
     const matchesOriginal = originalFlights.find(
       (original) =>
-        original.departureDate === ticket.departureDate &&
-        original.number === ticket.flightNumber &&
         original.from.code === ticket.departureCode &&
         original.to.code === ticket.arrivalCode &&
-        /(?:^|,\s*)Rohana(?:\s|,|$)/i.test(ticket.travellers),
+        /(?:^|,\s*)Rohana(?:\s|,|$)/i.test(ticket.travellers) &&
+        (original.id === supersedesOriginalId ||
+          (original.departureDate === ticket.departureDate &&
+            original.number === ticket.flightNumber)),
     );
     return [
       {
