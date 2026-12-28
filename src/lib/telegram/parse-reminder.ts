@@ -400,6 +400,81 @@ function parseExplicitDateReminder(
   );
 }
 
+/** Read a pasted confirmation with one explicit appointment date and time. */
+function parseAppointmentConfirmation(
+  message: string,
+  senderFirstName: string,
+  messageSentAt: Date,
+): ParseReminderResult | undefined {
+  const [header, ...lines] = message.trim().split(/\r?\n/);
+  const recipient = header.match(
+    /^(?:atlas[,\s]+)?remind\s+([\p{L}]+)\s*,?\s*(?:👋\uFE0F?)?$/iu,
+  )?.[1];
+  if (!recipient) return;
+
+  const person =
+    recipient.toLowerCase() === "me"
+      ? canonicalizePersonName(senderFirstName)
+      : knownTravelers().find(
+          (name) => name.toLowerCase() === recipient.toLowerCase(),
+        );
+  if (!person) return;
+
+  const fields = lines.map((line) => line.trim());
+  const appointment = fields.flatMap((line) => {
+    const match = line.match(
+      /^your appointment (?:with|at) (.{1,150}?) (?:is|has been) confirmed\b/i,
+    );
+    return match ? [match[1].trim()] : [];
+  });
+  const dates = fields.flatMap((line) => {
+    const match = line.match(
+      /^(?:(?:📅|📆|🗓)\uFE0F?\s*|date:\s*)?(\d{1,2})([-/])(\d{1,2})\2(\d{4})$/iu,
+    );
+    return match ? [match] : [];
+  });
+  const times = fields.flatMap((line) => {
+    const match = line.match(
+      /^(?:[🕐-🕧⏰]\uFE0F?\s*|time:\s*)?(\d{1,2}):([0-5]\d)\s*(am|pm)?$/iu,
+    );
+    return match ? [match] : [];
+  });
+  if (appointment.length !== 1 || dates.length !== 1 || times.length !== 1)
+    return;
+
+  const [, day, , month, year] = dates[0];
+  const date = [year, month.padStart(2, "0"), day.padStart(2, "0")].join("-");
+  const parsedDate = new Date(date + "T00:00:00Z");
+  if (!Number.isFinite(+parsedDate) || parsedDate.toISOString().slice(0, 10) !== date)
+    return;
+
+  const [, hour, minutes, meridiem] = times[0];
+  let hours = Number(hour);
+  if (meridiem) {
+    if (hours < 1 || hours > 12) return;
+    hours = (hours % 12) + (meridiem.toLowerCase() === "pm" ? 12 : 0);
+  }
+  if (hours > 23) return;
+
+  const time = [String(hours).padStart(2, "0"), minutes].join(":");
+  const start = Date.parse(date + "T" + time + ":00Z") -
+    offsetMinutesFor([person]) * 60_000;
+  if (start <= messageSentAt.valueOf()) return { ok: false, reason: "no-date" };
+
+  const location = fields.find((line) => /^(?:📍\s*)?location:\s*\S/i.test(line));
+  return parseReminderMessage(
+    JSON.stringify({
+      title: "Appointment with " + appointment[0],
+      date,
+      time,
+      people: [person],
+      notes: location?.replace(/^📍\s*/u, ""),
+    }),
+    senderFirstName,
+    messageSentAt,
+  );
+}
+
 /**
  * Orchestrator — builds the prompt (today's date via todayISODate() so
  * the model can resolve relative phrases), calls the configured AI
@@ -412,7 +487,9 @@ export async function extractReminderFromMessage(
   senderFirstName: string,
   messageSentAt: Date,
 ): Promise<ParseReminderResult> {
-  const explicit = parseExplicitDateReminder(messageText, senderFirstName, messageSentAt);
+  const explicit =
+    parseAppointmentConfirmation(messageText, senderFirstName, messageSentAt) ??
+    parseExplicitDateReminder(messageText, senderFirstName, messageSentAt);
   if (explicit) return explicit;
 
   const prompt = buildPrompt(messageText, senderFirstName, todayISODate(messageSentAt));
