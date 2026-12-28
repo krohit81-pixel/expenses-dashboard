@@ -94,3 +94,39 @@ it("separates past trips at India midnight and keeps overnight flights until the
     "overnight",
   ]);
 });
+
+it("replaces a legacy card when a reissued imported ticket has a different date and flight number", async () => {
+  select.mockReturnValue({
+    eq: () => ({
+      order: async () => ({
+        data: [
+          {
+            id: "replacement-flight",
+            details: {
+              travellers: "Rohana Example",
+              flightNumber: "SQ 999",
+              departureDate: "2027-02-01",
+              arrivalDate: "2027-02-02",
+              departureCode: "BOM",
+              arrivalCode: "SIN",
+              supersedesOriginalId: "2027-01-09-sq421",
+            },
+            departure_at: "2027-02-01T18:00:00Z",
+            arrival_at: "2027-02-01T23:30:00Z",
+          },
+        ],
+      }),
+    }),
+  });
+  const itinerary = await travelFlightsByMonth(
+    false,
+    new Date("2026-12-07T00:00:00Z"),
+  );
+  const upcoming = itinerary.upcoming.flatMap(([, flights]) => flights);
+  expect(upcoming.map(({ id }) => id)).toEqual([
+    "2026-12-09-sq424",
+    "replacement-flight",
+  ]);
+  expect(upcoming[1].originalId).toBe("2027-01-09-sq421");
+  expect(upcoming[1].bookingReference).toBeUndefined();
+});
