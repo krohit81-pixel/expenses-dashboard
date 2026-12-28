@@ -380,3 +380,30 @@ describe("explicit date-only Telegram requests", () => {
     });
   });
 });
+
+it("creates a one-hour reminder from a pasted appointment confirmation", async () => {
+  const message = [
+    "Remind Rohit, 👋",
+    "",
+    "Your appointment with F TRY Salon is confirmed! 🎉",
+    "📅 29-12-2026",
+    "🕒 5:00 pm",
+    "📍 Location: https://example.test/salon",
+  ].join("\n");
+
+  await expect(
+    extractReminderFromMessage(message, "Rohit", new Date("2026-12-28T15:29:00Z")),
+  ).resolves.toEqual({
+    ok: true,
+    event: {
+      title: "Appointment with F TRY Salon",
+      people: ["Rohit"],
+      tag: "event",
+      startDate: "2026-12-29",
+      startTime: "17:00",
+      notes: "Location: https://example.test/salon",
+      remindLeadDays: 0,
+      remindLeadHours: 1,
+    },
+  });
+});
