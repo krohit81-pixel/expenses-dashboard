@@ -8,6 +8,7 @@ import { ACCESS_COOKIE_NAME, verifyAccessToken } from "@/lib/access-gate";
 import { HomeSections } from "@/features/home/HomeSections";
 import { SchoolReportHistory } from "@/features/home/SchoolReportHistory";
 import { PrioritiesPanel } from "@/features/home/PrioritiesPanel";
+import { WeeklyPriorities } from "@/features/home/WeeklyPriorities";
 import { savedPriorities } from "@/features/home/priorities";
 
 export const metadata: Metadata = { title: "Home" };
@@ -20,6 +21,11 @@ async function SavedPrioritiesPanel() {
     <PrioritiesPanel
       initial={saved.data ?? null}
       unavailable={Boolean(saved.error)}
+      weekly={
+        <Suspense fallback={null}>
+          <WeeklyPriorities />
+        </Suspense>
+      }
     />
   );
 }

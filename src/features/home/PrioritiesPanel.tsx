@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import {
   AlertCircle,
   CalendarDays,
@@ -29,9 +29,11 @@ const indiaTime = new Intl.DateTimeFormat("en-IN", {
 export function PrioritiesPanel({
   initial,
   unavailable,
+  weekly,
 }: {
   initial: PriorityReport | null;
   unavailable: boolean;
+  weekly?: ReactNode;
 }) {
   const [report, setReport] = useState(initial);
   const [error, setError] = useState("");
@@ -91,6 +93,7 @@ export function PrioritiesPanel({
           {pending ? "Reviewing…" : "Refresh"}
         </button>
       </header>
+      {weekly}
       {pending && (
         <p role="status" className="sr-only">
           Checking Atlas and inboxes.
