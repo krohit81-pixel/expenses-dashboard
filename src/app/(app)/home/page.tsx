@@ -21,11 +21,6 @@ async function SavedPrioritiesPanel() {
     <PrioritiesPanel
       initial={saved.data ?? null}
       unavailable={Boolean(saved.error)}
-      weekly={
-        <Suspense fallback={null}>
-          <WeeklyPriorities />
-        </Suspense>
-      }
     />
   );
 }
@@ -49,8 +44,13 @@ export default async function HomePage() {
 
   return (
     <div>
-      <Hero title="Home" />
+      <Hero />
       <HomeSections
+        weekly={
+          <Suspense fallback={<LoadingReport />}>
+            <WeeklyPriorities />
+          </Suspense>
+        }
         priorities={
           <Suspense fallback={<LoadingReport />}>
             <SavedPrioritiesPanel />
