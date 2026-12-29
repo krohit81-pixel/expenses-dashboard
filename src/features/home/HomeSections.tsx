@@ -3,27 +3,38 @@
 import type { MouseEvent, ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { BriefcaseBusiness, ListChecks, Mail } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const sections = [
-  { href: "/home", label: "My Priorities", icon: ListChecks },
-  { href: "/home?section=school", label: "CNS School Report", icon: Mail },
-  { href: "/home/work", label: "Mizuho Priorities", icon: BriefcaseBusiness },
+  { href: "/home", label: "My Priorities" },
+  { href: "/home?section=school", label: "CNS" },
+  { href: "/home/work", label: "Mizuho" },
+  { href: "/home?section=details", label: "Written priorities" },
 ];
 
 export function HomeSections({
+  weekly,
   priorities,
   school,
   work,
 }: {
+  weekly?: ReactNode;
   priorities?: ReactNode;
   school?: ReactNode;
   work?: ReactNode;
 }) {
   const section = useSearchParams().get("section");
-  const schoolSelected = section === "school";
   const workSelected = work !== undefined;
+  const schoolSelected = !workSelected && section === "school";
+  const detailsSelected = !workSelected && section === "details";
+  const weeklySelected = !workSelected && !schoolSelected && !detailsSelected;
+  const activeHref = workSelected
+    ? "/home/work"
+    : schoolSelected
+      ? "/home?section=school"
+      : detailsSelected
+        ? "/home?section=details"
+        : "/home";
 
   function select(
     event: MouseEvent<HTMLAnchorElement>,
@@ -47,13 +58,16 @@ export function HomeSections({
   }
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-5 p-5 sm:p-8 lg:grid-cols-[220px_minmax(0,1fr)]">
+    <div className="mx-auto max-w-3xl space-y-4 px-3 py-3 sm:p-6">
+      <section hidden={!weeklySelected} aria-label="Weekly priorities">
+        {weekly}
+      </section>
       <nav
         aria-label="Home sections"
-        className="grid grid-cols-1 gap-1 self-start rounded-[20px] bg-surface p-1 shadow-sm"
+        className="flex items-center gap-x-1 overflow-x-auto border-b border-line"
       >
-        {sections.map(({ href, label, icon: Icon }, index) => {
-          const active = index === (workSelected ? 2 : schoolSelected ? 1 : 0);
+        {sections.map(({ href, label }) => {
+          const active = href === activeHref;
           return (
             <a
               key={href}
@@ -61,28 +75,21 @@ export function HomeSections({
               aria-current={active ? "page" : undefined}
               onClick={(event) => select(event, href, active)}
               className={cn(
-                "flex min-h-11 items-center gap-2 rounded-2xl px-3 py-2 font-display text-sm font-semibold",
+                "inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-2 text-xs font-medium sm:px-3 sm:text-sm",
                 active
-                  ? "bg-accent-soft text-accent"
-                  : "text-ink-soft hover:bg-bg",
+                  ? "border-accent text-accent"
+                  : "border-transparent text-ink-soft hover:text-ink",
               )}
             >
-              <Icon size={17} className="shrink-0" aria-hidden="true" />
               {label}
             </a>
           );
         })}
       </nav>
-      <section
-        hidden={schoolSelected || workSelected}
-        className="min-w-0 space-y-4"
-      >
+      <section hidden={!detailsSelected} className="min-w-0">
         {priorities}
       </section>
-      <section
-        hidden={!schoolSelected || workSelected}
-        className="min-w-0 space-y-4"
-      >
+      <section hidden={!schoolSelected} className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-xl font-bold text-ink">
             CNS School Report
