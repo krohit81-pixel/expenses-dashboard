@@ -407,3 +407,27 @@ it("creates a one-hour reminder from a pasted appointment confirmation", async (
     },
   });
 });
+
+describe("explicit date-only action requests", () => {
+  it.each([
+    ["Remind Rohit to check for Kuber return ticket on 24th Jan 2027", 0],
+    ["Remind Rohit on 24 January 2027 to check for Kuber return ticket", 0],
+    ["Remind Rohit to check for Kuber return ticket on 24 Jan 2027 one day in advance", 1],
+    ["Remind Rohit to check for Kuber return ticket due on 24 Jan 2027", 1],
+  ])("handles %s", async (message, remindLeadDays) => {
+    await expect(
+      extractReminderFromMessage(message, "Rohit", new Date("2026-12-30T04:32:00Z")),
+    ).resolves.toMatchObject({
+      ok: true,
+      event: {
+        title: "check for Kuber return ticket",
+        tag: "action",
+        people: ["Rohit"],
+        startDate: "2027-01-24",
+        startTime: null,
+        remindLeadDays,
+        remindLeadHours: null,
+      },
+    });
+  });
+});
