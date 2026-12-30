@@ -419,6 +419,94 @@ function resolveReminderTime(value: string): string | null {
   return `${String(hours).padStart(2, "0")}:${minute ?? "00"}`;
 }
 
+function parseLabeledEvent(
+  instruction: string,
+  lines: string[],
+  people: string[],
+  messageSentAt: Date,
+): ParseReminderResult | undefined {
+  const dateLabels = lines.flatMap((line) => {
+    const value = line.match(/^\s*(?:event\s+)?date\s*:\s*(.*)$/i)?.[1];
+    return value === undefined ? [] : [value];
+  });
+  if (!dateLabels.length) return;
+
+  const subject = instruction.match(/^(for|about|to)\s+(.+)$/i);
+  if (!subject) return;
+
+  const timeLabels = lines.flatMap((line) => {
+    const value = line.match(
+      /^\s*(?:reporting(?:\s+(?:time|at\s+[^:]+))?|(?:event|start)\s+time|time)\s*:\s*(.*)$/i,
+    )?.[1];
+    return value === undefined ? [] : [value];
+  });
+  const invalid = { ok: false, reason: "invalid-schedule" } as const;
+  if (dateLabels.length !== 1 || timeLabels.length > 1) return invalid;
+
+  const offset = offsetMinutesFor(people);
+  const today = instantToWallClock(messageSentAt.valueOf(), offset).date;
+  const dateText = dateLabels[0].trim();
+  const weekday = dateText.match(
+    /^(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday),?\s+/i,
+  );
+  const date = resolveReminderDate(
+    weekday ? dateText.slice(weekday[0].length) : dateText,
+    today,
+  );
+  if (!date || date < today) return invalid;
+  if (weekday) {
+    const actual = new Intl.DateTimeFormat("en", {
+      weekday: "long",
+      timeZone: "UTC",
+    }).format(new Date(date + "T00:00:00Z"));
+    if (weekday[1].toLowerCase() !== actual.toLowerCase()) return invalid;
+  }
+
+  const timeText = timeLabels[0]?.trim();
+  const zone = timeText?.match(/\s+(IST|SGT)$/i)?.[1].toUpperCase();
+  const time =
+    timeText === undefined
+      ? null
+      : resolveReminderTime(
+          zone ? timeText.slice(0, -zone.length).trim() : timeText,
+        );
+  if (timeText !== undefined && !time) return invalid;
+  const sourceOffset =
+    zone === "IST"
+      ? IST_OFFSET_MINUTES
+      : zone === "SGT"
+        ? SINGAPORE_OFFSET_MINUTES
+        : offset;
+  const instant = time
+    ? Date.parse(date + "T" + time + ":00Z") - sourceOffset * 60_000
+    : null;
+  if (instant !== null && instant <= messageSentAt.valueOf()) return invalid;
+  const schedule =
+    instant !== null
+      ? instantToWallClock(instant, offset)
+      : { date, time: null };
+
+  const [, verb, description] = subject;
+  const reference = description.match(
+    /\s+(registration\s+(?:number|no\.?)\s*:.*)$/i,
+  );
+  const title = reference
+    ? description.slice(0, reference.index).trim()
+    : description.trim();
+  if (!title) return invalid;
+  return parseReminderMessage(
+    JSON.stringify({
+      title,
+      ...schedule,
+      people,
+      tag: verb.toLowerCase() === "to" ? "action" : "event",
+      notes: [reference?.[1], ...lines].filter(Boolean).join("\n"),
+    }),
+    people[0],
+    messageSentAt,
+  );
+}
+
 function parseExplicitDateReminder(
   message: string,
   senderFirstName: string,
@@ -430,17 +518,22 @@ function parseExplicitDateReminder(
     .replace(/\s+/g, " ")
     .replace(/[.!?]$/, "");
   const command = request.match(
-    /^(?:atlas[, ]+)?(?:(?:can|could|would) you |please )?(?:remind|add (?:a|the following) reminder for) (\S+?)\s*,? (.+)$/i,
+    /^(?:atlas[, ]+)?(?:(?:can|could|would) you |please )?(?:remind|add (?:a|the following) reminder for)\s+([\p{L}]+(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)[\p{L}]+)*)\s*,?\s+(.+)$/iu,
   );
   if (!command) return;
-  const [, recipient, instruction] = command;
-  const person =
-    recipient.toLowerCase() === "me"
-      ? canonicalizePersonName(senderFirstName)
-      : knownTravelers().find(
-          (name) => name.toLowerCase() === recipient.toLowerCase(),
-        );
-  if (!person) return;
+  const [, recipients, instruction] = command;
+  const known = knownTravelers();
+  const people = recipients
+    .split(/\s*(?:,\s*(?:and\s+)?|\band\b|&)\s*/i)
+    .map((name) =>
+      name.toLowerCase() === "me"
+        ? canonicalizePersonName(senderFirstName)
+        : known.find((person) => person.toLowerCase() === name.toLowerCase()),
+    );
+  if (!people.every((person): person is string => Boolean(person))) return;
+
+  const labeled = parseLabeledEvent(instruction, rest, people, messageSentAt);
+  if (labeled) return labeled;
 
   const delay = instruction.match(
     /^in (a|an|one|\d{1,4}) (minutes?|mins?|hours?|hrs?) (?:to|about|for) (.+)$/i,
@@ -452,7 +545,7 @@ function parseExplicitDateReminder(
     if (inMinutes < 1 || inMinutes > MAX_DELAY_MINUTES)
       return { ok: false, reason: "invalid-schedule" };
     return parseReminderMessage(
-      JSON.stringify({ title, inMinutes, people: [person], tag: "action" }),
+      JSON.stringify({ title, inMinutes, people, tag: "action" }),
       senderFirstName,
       messageSentAt,
     );
@@ -478,7 +571,7 @@ function parseExplicitDateReminder(
   if (new RegExp(String.raw`\b${DATE}\b`, "i").test(title))
     return { ok: false, reason: "invalid-schedule" };
 
-  const timezoneOffset = offsetMinutesFor([person]);
+  const timezoneOffset = offsetMinutesFor(people);
   const today = instantToWallClock(
     messageSentAt.valueOf(),
     timezoneOffset,
@@ -512,7 +605,7 @@ function parseExplicitDateReminder(
       title,
       date,
       time,
-      people: [person],
+      people,
       notes: rest.join("\n").trim() || null,
       leadDays: byHours ? null : (lead ?? (time ? null : direct ? 0 : 1)),
       leadHours: byHours ? lead : time && lead === null && direct ? 0 : null,

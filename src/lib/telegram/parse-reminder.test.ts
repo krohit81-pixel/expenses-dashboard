@@ -548,3 +548,71 @@ it("keeps a pasted fee breakdown separate from the explicit reminder schedule", 
     },
   });
 });
+
+describe("group reminders with pasted event details", () => {
+  const sent = new Date("2026-12-30T06:44:00Z");
+  const notice = [
+    "Remind Aradhana, Ahaana and Rohit for miles for smiles run Registration number:",
+    "MFS-0032",
+    "Event date: Saturday, 9 January 2027",
+    "Venue: Chatrabhuj Narsee School (CNS), Amanora, Pune",
+    "Reporting at CNS: 6:30 am IST",
+  ].join("\n");
+
+  it("creates the event directly with all three people and the reporting time", async () => {
+    expect(await extractReminderFromMessage(notice, "Rohit", sent)).toEqual({
+      ok: true,
+      event: {
+        title: "miles for smiles run",
+        tag: "event",
+        people: ["Aradhana", "Ahaana", "Rohit"],
+        startDate: "2027-01-09",
+        startTime: "06:30",
+        notes: expect.stringContaining(
+          "MFS-0032\nEvent date: Saturday, 9 January 2027",
+        ),
+        remindLeadDays: 0,
+        remindLeadHours: 1,
+      },
+    });
+  });
+
+  it("supports group names in one-line requests", async () => {
+    const message =
+      "Remind Rohit, Ahaana, and Aradhana about sports day on 9 January 2027";
+    expect(
+      await extractReminderFromMessage(message, "Rohit", sent),
+    ).toMatchObject({
+      ok: true,
+      event: {
+        people: ["Rohit", "Ahaana", "Aradhana"],
+        startDate: "2027-01-09",
+      },
+    });
+  });
+
+  it("keeps the instant when an IST event includes Rohana", async () => {
+    const message = notice.replace("Ahaana and Rohit", "Rohana and Rohit");
+    expect(
+      await extractReminderFromMessage(message, "Rohit", sent),
+    ).toMatchObject({
+      ok: true,
+      event: { people: ["Aradhana", "Rohana", "Rohit"], startTime: "09:00" },
+    });
+  });
+
+  it.each([
+    notice.replace("Saturday", "Sunday"),
+    notice + "\nEvent date: 10 January 2027",
+    notice + "\nReporting time: 7 am IST",
+    notice.replace("6:30 am IST", "6:30 am EST"),
+  ])(
+    "asks for clarification when the supplied schedule is unclear",
+    async (message) => {
+      expect(await extractReminderFromMessage(message, "Rohit", sent)).toEqual({
+        ok: false,
+        reason: "invalid-schedule",
+      });
+    },
+  );
+});
