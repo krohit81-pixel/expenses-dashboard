@@ -350,7 +350,7 @@ const MONTHS = [
   "july", "august", "september", "october", "november", "december",
 ];
 const DATE_WORDS = String.raw`(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})(?:\s+(\d{4}))?`;
-const SUBJECT_WORDS = String.raw`(?:for|about)\s+`;
+const SUBJECT_WORDS = String.raw`(?:for|about|to)\s+`;
 const DATE_FIRST = new RegExp(`^on ${DATE_WORDS} ${SUBJECT_WORDS}(.+)$`, "i");
 const SUBJECT_FIRST = new RegExp(
   `^${SUBJECT_WORDS}(.+?) (due on|on) ${DATE_WORDS}(?: (one|a|\\d{1,3}) days? (?:in advance|beforehand|before))?$`,
@@ -391,10 +391,23 @@ function parseExplicitDateReminder(
   if (!Number.isFinite(+instant) || instant.toISOString().slice(0, 10) !== date || date < today) return;
 
   const lead = subjectFirst?.[6]?.toLowerCase();
-  const leadDays = lead === "one" || lead === "a" ? 1 : lead ? Number(lead) : dateFirst ? 0 : 1;
+  const isAction = /^to\s/i.test(instruction) ||
+    (dateFirst !== null && /\sto\s/i.test(dateFirst[0].slice(0, -dateFirst[4].length)));
+  // "Remind Rohit to check ... on 24 Jan" specifies the reminder day.
+  // Preserve the advance default for due dates and existing event phrasing.
+  const onActionDay = isAction && subjectFirst?.[2]?.toLowerCase() === "on";
+  const defaultLeadDays = dateFirst || onActionDay ? 0 : 1;
+  const leadDays =
+    lead === "one" || lead === "a" ? 1 : lead ? Number(lead) : defaultLeadDays;
   if (leadDays > 365) return;
   return parseReminderMessage(
-    JSON.stringify({ title, date, people: [person], leadDays }),
+    JSON.stringify({
+      title,
+      date,
+      people: [person],
+      leadDays,
+      tag: isAction ? "action" : "event",
+    }),
     senderFirstName,
     messageSentAt,
   );
