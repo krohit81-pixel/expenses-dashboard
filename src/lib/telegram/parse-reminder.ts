@@ -1,7 +1,7 @@
 import "server-only";
 
 import { callConfiguredProvider } from "@/lib/ai/providers";
-import { todayISODate } from "@/lib/dates/calendar-grid";
+import { shiftDate, todayISODate } from "@/lib/dates/calendar-grid";
 import { knownTravelers } from "@/features/travel/travelers";
 
 /**
@@ -92,7 +92,11 @@ export interface ParsedReminder {
 
 export type ParseReminderResult =
   | { ok: true; event: ParsedReminder }
-  | { ok: false; reason: "no-date" | "low-confidence" | "provider-error" };
+  | {
+      ok: false;
+      reason:
+        "no-date" | "invalid-schedule" | "low-confidence" | "provider-error";
+    };
 
 function buildPrompt(
   messageText: string,
@@ -160,7 +164,9 @@ function asTitle(value: unknown): string | null {
 }
 
 function asDate(value: unknown): string | null {
-  return typeof value === "string" && ISO_DATE_PATTERN.test(value)
+  if (typeof value !== "string" || !ISO_DATE_PATTERN.test(value)) return null;
+  const day = new Date(value + "T00:00:00Z");
+  return Number.isFinite(+day) && day.toISOString().slice(0, 10) === value
     ? value
     : null;
 }
@@ -318,17 +324,11 @@ export function parseReminderMessage(
 
   const startTime = asTime(raw.time);
 
-  // Reminder timing is computed here, from whether a startTime exists —
-  // never copied verbatim from the model's own leadHours/leadDays, so a
-  // hallucinated leadHours with no time of day at all is simply never
-  // read (it isn't in scope in the startTime === null branch below),
-  // and createCalendarEventInputSchema's "remindLeadHours needs a
-  // startTime" refinement can never be violated by this function's
-  // output.
-  const remindLeadDays =
-    startTime === null ? (asBoundedInt(raw.leadDays, 0, 365) ?? 1) : 0;
+  const leadDays = asBoundedInt(raw.leadDays, 0, 365);
+  const leadHours = asBoundedInt(raw.leadHours, 0, 23);
   const remindLeadHours =
-    startTime === null ? null : (asBoundedInt(raw.leadHours, 1, 23) ?? 1);
+    !startTime || leadDays !== null ? null : (leadHours ?? 1);
+  const remindLeadDays = leadDays ?? (startTime ? 0 : 1);
 
   return {
     ok: true,
@@ -346,66 +346,176 @@ export function parseReminderMessage(
 }
 
 const MONTHS = [
-  "january", "february", "march", "april", "may", "june",
-  "july", "august", "september", "october", "november", "december",
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
 ];
-const DATE_WORDS = String.raw`(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})(?:\s+(\d{4}))?`;
-const SUBJECT_WORDS = String.raw`(?:for|about|to)\s+`;
-const DATE_FIRST = new RegExp(`^on ${DATE_WORDS} ${SUBJECT_WORDS}(.+)$`, "i");
+const MONTH_WORD = MONTHS.flatMap((month) => [month, month.slice(0, 3)])
+  .concat("sept")
+  .join("|");
+const DATE = String.raw`(?<date>\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:${MONTH_WORD})(?:\s+\d{4})?|today|tomorrow)`;
+const SUBJECT = String.raw`(?<verb>for|about|to)\s+(?<title>.+?)`;
+const TIME = String.raw`(?:\s+at\s+(?<time>\d{1,2}(?::\d{2})?\s*(?:am|pm)?))?`;
+const LEAD = String.raw`(?:,?\s+(?<lead>a|an|one|\d{1,3})\s+(?<unit>days?|hours?)\s+(?:in advance|beforehand|before))?`;
+const DATE_FIRST = new RegExp(
+  String.raw`^(?:on\s+)?${DATE}${TIME},?\s+${SUBJECT}${LEAD}$`,
+  "i",
+);
 const SUBJECT_FIRST = new RegExp(
-  `^${SUBJECT_WORDS}(.+?) (due on|on) ${DATE_WORDS}(?: (one|a|\\d{1,3}) days? (?:in advance|beforehand|before))?$`,
+  String.raw`^${SUBJECT}\s+(?:(?<relation>due on|on)\s+)?${DATE}${TIME}${LEAD}$`,
   "i",
 );
 
-/** Handle unambiguous date-only requests before calling the AI provider. */
+function resolveReminderDate(value: string, today: string): string | null {
+  const text = value.toLowerCase();
+  if (text === "today") return today;
+  if (text === "tomorrow") return shiftDate(today, 1);
+  if (ISO_DATE_PATTERN.test(text)) return asDate(text);
+  const numeric = text.match(/^(\d{1,2})([-/])(\d{1,2})\2(\d{4})$/);
+  if (numeric) {
+    const [, day, , month, year] = numeric;
+    return asDate(
+      [year, month.padStart(2, "0"), day.padStart(2, "0")].join("-"),
+    );
+  }
+  const words = text.match(
+    /^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)(?:\s+(\d{4}))?$/,
+  );
+  if (!words) return null;
+  const [, day, month, year] = words;
+  const index = MONTHS.findIndex(
+    (name) =>
+      name === month ||
+      name.slice(0, 3) === month ||
+      (name === "september" && month === "sept"),
+  );
+  if (index < 0) return null;
+  const monthDay = `${String(index + 1).padStart(2, "0")}-${day.padStart(2, "0")}`;
+  const currentYear = Number(today.slice(0, 4));
+  const candidate = `${year ?? currentYear}-${monthDay}`;
+  return asDate(
+    !year && candidate < today ? `${currentYear + 1}-${monthDay}` : candidate,
+  );
+}
+
+function resolveReminderTime(value: string): string | null {
+  const time = value.match(/^(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?$/i);
+  if (!time) return null;
+  const [, hour, minute, meridiem] = time;
+  let hours = Number(hour);
+  if (meridiem) {
+    if (hours < 1 || hours > 12) return null;
+    hours = (hours % 12) + (meridiem.toLowerCase() === "pm" ? 12 : 0);
+  } else if (!minute || hours > 23) return null;
+  return `${String(hours).padStart(2, "0")}:${minute ?? "00"}`;
+}
+
 function parseExplicitDateReminder(
   message: string,
   senderFirstName: string,
   messageSentAt: Date,
 ): ParseReminderResult | undefined {
-  const request = message.trim().replace(/\s+/g, " ").replace(/[.!]$/, "");
-  const command = request.match(/^(?:atlas[, ]+)?remind (\S+) (.+)$/i);
+  const [firstLine, ...rest] = message.trim().split(/\r?\n/);
+  const request = firstLine
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[.!?]$/, "");
+  const command = request.match(
+    /^(?:atlas[, ]+)?(?:(?:can|could|would) you |please )?(?:remind|add (?:a|the following) reminder for) (\S+?)\s*,? (.+)$/i,
+  );
   if (!command) return;
   const [, recipient, instruction] = command;
-  const person = recipient.toLowerCase() === "me"
-    ? canonicalizePersonName(senderFirstName)
-    : knownTravelers().find((name) => name.toLowerCase() === recipient.toLowerCase());
+  const person =
+    recipient.toLowerCase() === "me"
+      ? canonicalizePersonName(senderFirstName)
+      : knownTravelers().find(
+          (name) => name.toLowerCase() === recipient.toLowerCase(),
+        );
   if (!person) return;
 
-  const dateFirst = instruction.match(DATE_FIRST);
-  const subjectFirst = instruction.match(SUBJECT_FIRST);
-  if (!dateFirst && !subjectFirst) return;
-  const [day, month, year] = dateFirst?.slice(1, 4) ?? subjectFirst?.slice(3, 6) ?? [];
-  const title = (dateFirst?.[4] ?? subjectFirst?.[1] ?? "").trim().replace(/^["“]|["”]$/g, "").trim();
-  if (!title || title.length > 200 || /\b(?:and remind|before|in advance|tomorrow|today|next week|\d{1,2}:\d{2}|\d\s*(?:am|pm))\b/i.test(title)) return;
-
-  const monthName = month.toLowerCase();
-  const monthIndex = MONTHS.findIndex(
-    (name) => name === monthName || name.slice(0, 3) === monthName ||
-      (name === "september" && monthName === "sept"),
+  const delay = instruction.match(
+    /^in (a|an|one|\d{1,4}) (minutes?|mins?|hours?|hrs?) (?:to|about|for) (.+)$/i,
   );
-  if (monthIndex < 0) return;
-  const today = todayISODate(messageSentAt);
-  const date = `${year ?? today.slice(0, 4)}-${String(monthIndex + 1).padStart(2, "0")}-${day.padStart(2, "0")}`;
-  const instant = new Date(date + "T00:00:00Z");
-  if (!Number.isFinite(+instant) || instant.toISOString().slice(0, 10) !== date || date < today) return;
+  if (delay) {
+    const [, amount, unit, title] = delay;
+    const inMinutes =
+      (/^\d+$/.test(amount) ? Number(amount) : 1) * (/^h/i.test(unit) ? 60 : 1);
+    if (inMinutes < 1 || inMinutes > MAX_DELAY_MINUTES)
+      return { ok: false, reason: "invalid-schedule" };
+    return parseReminderMessage(
+      JSON.stringify({ title, inMinutes, people: [person], tag: "action" }),
+      senderFirstName,
+      messageSentAt,
+    );
+  }
 
-  const lead = subjectFirst?.[6]?.toLowerCase();
-  const isAction = /^to\s/i.test(instruction) ||
-    (dateFirst !== null && /\sto\s/i.test(dateFirst[0].slice(0, -dateFirst[4].length)));
-  // "Remind Rohit to check ... on 24 Jan" specifies the reminder day.
-  // Preserve the advance default for due dates and existing event phrasing.
-  const onActionDay = isAction && subjectFirst?.[2]?.toLowerCase() === "on";
-  const defaultLeadDays = dateFirst || onActionDay ? 0 : 1;
-  const leadDays =
-    lead === "one" || lead === "a" ? 1 : lead ? Number(lead) : defaultLeadDays;
-  if (leadDays > 365) return;
+  const dateFirst = instruction.match(DATE_FIRST);
+  const fields = dateFirst?.groups ?? instruction.match(SUBJECT_FIRST)?.groups;
+  if (!fields) return;
+  const title = fields.title
+    .trim()
+    .replace(/^["“]|["”]$/g, "")
+    .trim();
+
+  // Avoid treating extra schedule instructions as part of the title.
+  if (!title || title.length > 200) return;
+  if (
+    /\b(?:and remind|before|in advance|today|tomorrow|next week|\d{1,2}:\d{2}|\d\s*(?:am|pm))\b/i.test(
+      title,
+    )
+  )
+    return;
+
+  if (new RegExp(String.raw`\b${DATE}\b`, "i").test(title))
+    return { ok: false, reason: "invalid-schedule" };
+
+  const timezoneOffset = offsetMinutesFor([person]);
+  const today = instantToWallClock(
+    messageSentAt.valueOf(),
+    timezoneOffset,
+  ).date;
+  const date = resolveReminderDate(fields.date, today);
+  const time = fields.time ? resolveReminderTime(fields.time) : null;
+  if (!date || date < today || (fields.time && !time))
+    return { ok: false, reason: "invalid-schedule" };
+  if (
+    time &&
+    Date.parse(date + "T" + time + ":00Z") - timezoneOffset * 60_000 <=
+      messageSentAt.valueOf()
+  )
+    return { ok: false, reason: "invalid-schedule" };
+
+  const isAction = fields.verb.toLowerCase() === "to";
+  const direct =
+    Boolean(dateFirst) ||
+    (isAction && fields.relation?.toLowerCase() !== "due on");
+  const lead = fields.lead
+    ? /^\d+$/.test(fields.lead)
+      ? Number(fields.lead)
+      : 1
+    : null;
+  const byHours = /^hour/i.test(fields.unit ?? "");
+  if (lead !== null && (byHours ? !time || lead > 23 : lead > 365))
+    return { ok: false, reason: "invalid-schedule" };
+
   return parseReminderMessage(
     JSON.stringify({
       title,
       date,
+      time,
       people: [person],
-      leadDays,
+      notes: rest.join("\n").trim() || null,
+      leadDays: byHours ? null : (lead ?? (time ? null : direct ? 0 : 1)),
+      leadHours: byHours ? lead : time && lead === null && direct ? 0 : null,
       tag: isAction ? "action" : "event",
     }),
     senderFirstName,
@@ -440,41 +550,34 @@ function parseAppointmentConfirmation(
     );
     return match ? [match[1].trim()] : [];
   });
+  if (!appointment.length) return;
   const dates = fields.flatMap((line) => {
     const match = line.match(
-      /^(?:(?:📅|📆|🗓)\uFE0F?\s*|date:\s*)?(\d{1,2})([-/])(\d{1,2})\2(\d{4})$/iu,
+      /^(?:(?:📅|📆|🗓)\uFE0F?\s*|date:\s*)?(\d{1,2}[-/]\d{1,2}[-/]\d{4}|\d{4}-\d{2}-\d{2})$/iu,
     );
-    return match ? [match] : [];
+    return match ? [match[1]] : [];
   });
   const times = fields.flatMap((line) => {
     const match = line.match(
-      /^(?:[🕐-🕧⏰]\uFE0F?\s*|time:\s*)?(\d{1,2}):([0-5]\d)\s*(am|pm)?$/iu,
+      /^(?:[🕐-🕧⏰]\uFE0F?\s*|time:\s*)?(\d{1,2}:\d{2}\s*(?:am|pm)?)$/iu,
     );
-    return match ? [match] : [];
+    return match ? [match[1]] : [];
   });
   if (appointment.length !== 1 || dates.length !== 1 || times.length !== 1)
-    return;
+    return { ok: false, reason: "invalid-schedule" };
 
-  const [, day, , month, year] = dates[0];
-  const date = [year, month.padStart(2, "0"), day.padStart(2, "0")].join("-");
-  const parsedDate = new Date(date + "T00:00:00Z");
-  if (!Number.isFinite(+parsedDate) || parsedDate.toISOString().slice(0, 10) !== date)
-    return;
-
-  const [, hour, minutes, meridiem] = times[0];
-  let hours = Number(hour);
-  if (meridiem) {
-    if (hours < 1 || hours > 12) return;
-    hours = (hours % 12) + (meridiem.toLowerCase() === "pm" ? 12 : 0);
-  }
-  if (hours > 23) return;
-
-  const time = [String(hours).padStart(2, "0"), minutes].join(":");
-  const start = Date.parse(date + "T" + time + ":00Z") -
+  const date = resolveReminderDate(dates[0], "");
+  const time = resolveReminderTime(times[0]);
+  if (!date || !time) return { ok: false, reason: "invalid-schedule" };
+  const start =
+    Date.parse(date + "T" + time + ":00Z") -
     offsetMinutesFor([person]) * 60_000;
-  if (start <= messageSentAt.valueOf()) return { ok: false, reason: "no-date" };
+  if (start <= messageSentAt.valueOf())
+    return { ok: false, reason: "invalid-schedule" };
 
-  const location = fields.find((line) => /^(?:📍\s*)?location:\s*\S/i.test(line));
+  const location = fields.find((line) =>
+    /^(?:📍\s*)?location:\s*\S/i.test(line),
+  );
   return parseReminderMessage(
     JSON.stringify({
       title: "Appointment with " + appointment[0],
@@ -505,20 +608,34 @@ export async function extractReminderFromMessage(
     parseExplicitDateReminder(messageText, senderFirstName, messageSentAt);
   if (explicit) return explicit;
 
-  const prompt = buildPrompt(messageText, senderFirstName, todayISODate(messageSentAt));
+  const prompt = buildPrompt(
+    messageText,
+    senderFirstName,
+    todayISODate(messageSentAt),
+  );
 
   let responseText: string | null;
   try {
-    // Generous budget — a Gemini response's "thinking" tokens share the
-    // same maxTokens count as its actual output. Confirmed directly
-    // twice now: 300 truncated every response below the closing JSON
-    // brace at v3.7.0, and after v3.7.2 added the inMinutes
-    // instructions (a longer prompt, apparently more "thinking" too),
-    // even 1000 wasn't enough — bumped again after a real truncated
-    // response confirmed it mid-string. If this keeps needing to grow
-    // as the prompt grows, that's the actual pattern to watch for
-    // here, not a one-off.
-    responseText = await callConfiguredProvider(prompt, 2000);
+    responseText = await callConfiguredProvider(
+      prompt,
+      2048,
+      AbortSignal.timeout(15_000),
+      {
+        type: "object",
+        properties: {
+          title: { type: ["string", "null"] },
+          date: { type: ["string", "null"] },
+          time: { type: ["string", "null"] },
+          people: { type: "array", items: { type: "string" } },
+          tag: { type: "string", enum: EVENT_TAGS },
+          notes: { type: ["string", "null"] },
+          leadHours: { type: ["integer", "null"] },
+          leadDays: { type: ["integer", "null"] },
+          inMinutes: { type: ["integer", "null"] },
+        },
+      },
+      256,
+    );
   } catch {
     return { ok: false, reason: "provider-error" };
   }
@@ -526,5 +643,22 @@ export async function extractReminderFromMessage(
     return { ok: false, reason: "provider-error" };
   }
 
-  return parseReminderMessage(responseText, senderFirstName, messageSentAt);
+  const parsed = parseReminderMessage(
+    responseText,
+    senderFirstName,
+    messageSentAt,
+  );
+  if (parsed.ok) {
+    const offset = offsetMinutesFor(parsed.event.people);
+    const today = instantToWallClock(messageSentAt.valueOf(), offset).date;
+    const { startDate, startTime } = parsed.event;
+    if (
+      startDate < today ||
+      (startTime &&
+        Date.parse(startDate + "T" + startTime + ":00Z") - offset * 60_000 <=
+          messageSentAt.valueOf())
+    )
+      return { ok: false, reason: "invalid-schedule" };
+  }
+  return parsed;
 }

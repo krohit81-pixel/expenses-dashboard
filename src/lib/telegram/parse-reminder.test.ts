@@ -15,7 +15,10 @@ vi.mock("@/lib/env/server", () => ({
   },
 }));
 
-import { extractReminderFromMessage, parseReminderMessage } from "./parse-reminder";
+import {
+  extractReminderFromMessage,
+  parseReminderMessage,
+} from "./parse-reminder";
 
 // 2026-09-05T06:15:00Z is 11:45 AM IST — the exact real-world moment
 // behind the v3.7.1/v3.7.2 "remind me in 1 hour" household report
@@ -361,24 +364,39 @@ describe('parseReminderMessage — delay-from-now ("remind me in N hours/minutes
 
 describe("explicit date-only Telegram requests", () => {
   it.each([
-    ["Atlas remind Rohana for academic plan declaration on 28 December one day in advance", "2026-12-28", 1],
+    [
+      "Atlas remind Rohana for academic plan declaration on 28 December one day in advance",
+      "2026-12-28",
+      1,
+    ],
     ["Remind me on 27 dec for academic plan declaration", "2026-12-27", 0],
-    ["Remind Rohana for “academic plan declaration ” due on 27 Dec", "2026-12-27", 1],
-  ])("handles %s without an AI response", async (message, startDate, remindLeadDays) => {
-    await expect(
-      extractReminderFromMessage(message, "Rohana", new Date("2026-12-21T09:20:00Z")),
-    ).resolves.toMatchObject({
-      ok: true,
-      event: {
-        title: "academic plan declaration",
-        people: ["Rohana"],
-        startDate,
-        startTime: null,
-        remindLeadDays,
-        remindLeadHours: null,
-      },
-    });
-  });
+    [
+      "Remind Rohana for “academic plan declaration ” due on 27 Dec",
+      "2026-12-27",
+      1,
+    ],
+  ])(
+    "handles %s without an AI response",
+    async (message, startDate, remindLeadDays) => {
+      await expect(
+        extractReminderFromMessage(
+          message,
+          "Rohana",
+          new Date("2026-12-21T09:20:00Z"),
+        ),
+      ).resolves.toMatchObject({
+        ok: true,
+        event: {
+          title: "academic plan declaration",
+          people: ["Rohana"],
+          startDate,
+          startTime: null,
+          remindLeadDays,
+          remindLeadHours: null,
+        },
+      });
+    },
+  );
 });
 
 it("creates a one-hour reminder from a pasted appointment confirmation", async () => {
@@ -392,7 +410,11 @@ it("creates a one-hour reminder from a pasted appointment confirmation", async (
   ].join("\n");
 
   await expect(
-    extractReminderFromMessage(message, "Rohit", new Date("2026-12-28T15:29:00Z")),
+    extractReminderFromMessage(
+      message,
+      "Rohit",
+      new Date("2026-12-28T15:29:00Z"),
+    ),
   ).resolves.toEqual({
     ok: true,
     event: {
@@ -412,11 +434,18 @@ describe("explicit date-only action requests", () => {
   it.each([
     ["Remind Rohit to check for Kuber return ticket on 24th Jan 2027", 0],
     ["Remind Rohit on 24 January 2027 to check for Kuber return ticket", 0],
-    ["Remind Rohit to check for Kuber return ticket on 24 Jan 2027 one day in advance", 1],
+    [
+      "Remind Rohit to check for Kuber return ticket on 24 Jan 2027 one day in advance",
+      1,
+    ],
     ["Remind Rohit to check for Kuber return ticket due on 24 Jan 2027", 1],
   ])("handles %s", async (message, remindLeadDays) => {
     await expect(
-      extractReminderFromMessage(message, "Rohit", new Date("2026-12-30T04:32:00Z")),
+      extractReminderFromMessage(
+        message,
+        "Rohit",
+        new Date("2026-12-30T04:32:00Z"),
+      ),
     ).resolves.toMatchObject({
       ok: true,
       event: {
@@ -429,5 +458,93 @@ describe("explicit date-only action requests", () => {
         remindLeadHours: null,
       },
     });
+  });
+});
+
+describe("common schedules work before the AI fallback", () => {
+  const sent = new Date("2026-12-30T04:32:00Z");
+
+  it.each([
+    [
+      "Please remind Rohit tomorrow at 6pm to call the plumber",
+      "2026-12-31",
+      "18:00",
+      0,
+      0,
+    ],
+    ["Remind Rohit to check the ticket on 24 Jan", "2027-01-24", null, 0, null],
+    [
+      "Remind Rohit to check the ticket on 24/01/2027",
+      "2027-01-24",
+      null,
+      0,
+      null,
+    ],
+    [
+      "Remind Rohit about the appointment on 2027-01-24 at 17:00, one day before",
+      "2027-01-24",
+      "17:00",
+      1,
+      null,
+    ],
+    [
+      "Remind Rohit about the appointment on 24 Jan 2027 at 5 pm 2 hours before",
+      "2027-01-24",
+      "17:00",
+      0,
+      2,
+    ],
+    [
+      "Remind me in 30 minutes to call the plumber",
+      "2026-12-30",
+      "10:32",
+      0,
+      0,
+    ],
+  ])(
+    "handles %s",
+    async (message, startDate, startTime, remindLeadDays, remindLeadHours) => {
+      const result = await extractReminderFromMessage(message, "Rohit", sent);
+      expect(result).toMatchObject({
+        ok: true,
+        event: { startDate, startTime, remindLeadDays, remindLeadHours },
+      });
+    },
+  );
+
+  it.each([
+    "Remind Rohit to call on 31 February 2027",
+    "Remind Rohit to call on 24 Jan 2027 at 5",
+    "Remind Rohit to call on 24 Jan 2027 at 25:00",
+    "Remind Rohit to call on 29 Dec 2026",
+    "Remind Rohit to review the 25 Jan 2027 and 24 Jan 2027",
+  ])("asks for clarification for %s", async (message) => {
+    expect(await extractReminderFromMessage(message, "Rohit", sent)).toEqual({
+      ok: false,
+      reason: "invalid-schedule",
+    });
+  });
+});
+
+it("keeps a pasted fee breakdown separate from the explicit reminder schedule", async () => {
+  const text = [
+    "Add the following reminder for Rohit on 30th Jan 2027, to pay school fees",
+    "Tuition: 88500.00 (Due Date 01/02/2027)",
+    "Term fees: 7375.00 (Due Date 01/02/2027)",
+  ].join("\n");
+  const result = await extractReminderFromMessage(
+    text,
+    "Rohit",
+    new Date("2026-12-30T04:32:00Z"),
+  );
+  expect(result).toMatchObject({
+    ok: true,
+    event: {
+      startDate: "2027-01-30",
+      remindLeadDays: 0,
+      notes: expect.stringContaining(
+        "Term fees: 7375.00 (Due Date 01/02/2027)",
+      ),
+    },
   });
 });

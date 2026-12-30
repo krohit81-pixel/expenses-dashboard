@@ -543,6 +543,22 @@ describe("detectCalendarEventHourlyReminders", () => {
     expect(result).toHaveLength(0);
   });
 
+  it("delivers an at-time alert on the first scheduler tick after it is due", () => {
+    const events = [event({ remindLeadHours: 0 })];
+    expect(
+      detectCalendarEventHourlyReminders(events, "2026-10-15T03:29:59Z"),
+    ).toHaveLength(0);
+    const due = detectCalendarEventHourlyReminders(
+      events,
+      "2026-10-15T03:34:00Z",
+    );
+    expect(due).toHaveLength(1);
+    expect(due[0].body).toContain("At the scheduled time");
+    expect(
+      detectCalendarEventHourlyReminders(events, "2026-10-15T03:45:00Z"),
+    ).toHaveLength(0);
+  });
+
   it("ignores an event with no startTime, even if remindLeadHours is set", () => {
     const result = detectCalendarEventHourlyReminders(
       [event({ startTime: null })],

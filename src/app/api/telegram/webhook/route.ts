@@ -180,9 +180,11 @@ export async function POST(request: NextRequest) {
       const body =
         result.reason === "provider-error"
           ? "The reminder service is temporarily unavailable. Try again shortly."
-          : result.reason === "no-date"
-          ? 'I caught the reminder but couldn\'t tell what date it\'s for — try something like "remind me tomorrow to..." or "remind me on the 12th to...".'
-          : 'I couldn\'t tell what to remind you about from that message — try phrasing like "remind me tomorrow at 6pm to call the plumber".';
+          : result.reason === "invalid-schedule"
+            ? "I couldn’t use that date or time. Send a valid future date and, if needed, a time such as 5:00 pm."
+            : result.reason === "no-date"
+              ? 'I caught the reminder but couldn\'t tell what date it\'s for — try something like "remind me tomorrow to..." or "remind me on the 12th to...".'
+              : 'I couldn\'t tell what to remind you about from that message — try phrasing like "remind me tomorrow at 6pm to call the plumber".';
       await telegramProvider.send(target, {
         title: "Couldn't create that reminder",
         body,
