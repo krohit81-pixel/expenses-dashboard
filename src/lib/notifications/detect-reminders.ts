@@ -81,7 +81,7 @@ function daysBeforeLabel(days: number): string {
 
 /** "3h before" — the hour-based lead-time line. */
 function hoursBeforeLabel(hours: number): string {
-  return `${hours}h before`;
+  return hours === 0 ? "At the scheduled time" : `${hours}h before`;
 }
 
 /**
@@ -327,7 +327,10 @@ export function detectCalendarEventHourlyReminders(
         event.people,
       );
       const reminderInstant = eventInstant - event.remindLeadHours! * 3_600_000;
-      return reminderInstant <= now && now < eventInstant;
+      // An alert due at the event instant needs a window for the 5-minute scheduler.
+      const expires =
+        eventInstant + (event.remindLeadHours === 0 ? 15 * 60_000 : 0);
+      return reminderInstant <= now && now < expires;
     })
     .map((event) => ({
       eventType: "calendar_event" as const,
