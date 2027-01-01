@@ -39,10 +39,6 @@ import {
 } from "@/services/CalendarEventService";
 import { listTrips } from "@/services/TripService";
 import { listRecurringCalendarEvents } from "@/services/RecurringCalendarEventService";
-vi.mock("@/lib/personal-assistant/assistant", () => ({
-  handlePersonalAssistant: vi.fn(),
-}));
-import { handlePersonalAssistant } from "@/lib/personal-assistant/assistant";
 import { POST } from "./route";
 
 const extraction = {
@@ -96,41 +92,30 @@ describe("Telegram calendar chat through the webhook", () => {
     vi.mocked(telegramProvider.send).mockResolvedValue({ ok: true });
   });
 
-  it("routes only the authorized assistant user before calendar intent handling", async () => {
-    vi.mocked(handlePersonalAssistant).mockResolvedValue(undefined);
-    await POST(
-      request("remind me about an email", -222, "fixture-secret", {
-        first_name: "Rohit",
-        id: 999,
-        is_bot: false,
-      }),
-    );
-    await POST(
-      request("Check emails today", -222, "fixture-secret", {
-        first_name: "Rohit",
-        id: 321,
-        is_bot: true,
-      }),
-    );
-    expect(handlePersonalAssistant).not.toHaveBeenCalled();
-    await POST(
-      request("Check emails today", -222, "fixture-secret", {
-        first_name: "Rohit",
-        id: 321,
-        is_bot: false,
-      }),
-    );
-    expect(handlePersonalAssistant).toHaveBeenCalledExactlyOnceWith({
-      chatId: "-222",
-      userId: "321",
-      messageId: 36,
-      sentAt: expect.any(Date),
-      text: "Check emails today",
-    });
+  it("ignores the retired Assistant chat even for the former authorized user", async () => {
+    for (const message of [
+      "Check emails today",
+      "Remind me tomorrow to check email",
+    ]) {
+      expect(
+        (
+          await POST(
+            request(message, -222, "fixture-secret", {
+              first_name: "Rohit",
+              id: 321,
+              is_bot: false,
+            }),
+          )
+        ).status,
+      ).toBe(200);
+    }
+    expect(telegramProvider.send).not.toHaveBeenCalled();
+    expect(callConfiguredProvider).not.toHaveBeenCalled();
     expect(getSendTarget).not.toHaveBeenCalled();
     expect(extractReminderFromMessage).not.toHaveBeenCalled();
     expect(createCalendarEvent).not.toHaveBeenCalled();
   });
+
   it("answers the supplied vacation question from the real school data without writing", async () => {
     expect((await POST(request())).status).toBe(200);
     expect(telegramProvider.send).toHaveBeenCalledWith("-123", {
