@@ -28,6 +28,13 @@ it("requires scheduler configuration, deduplicates enqueues, and claims only due
         `select vault.create_secret('https://atlas.test/api/cron/pa-reminders','atlas_pa_reminder_url'), vault.create_secret('test-fixture','atlas_pa_reminder_cron_secret')`,
       );
       await client.query("set local role service_role");
+      expect((await enqueue()).rows[0].result).toBe("unavailable");
+      await client.query("reset role");
+      // Exercise the retained queue functions with a test-only scheduler enable.
+      await client.query(
+        "select cron.alter_job(job_id := jobid, active := true) from cron.job where jobname = 'atlas-pa-reminders'",
+      );
+      await client.query("set local role service_role");
       expect((await enqueue()).rows[0].result).toBe("scheduled");
       expect((await enqueue()).rows[0].result).toBe("duplicate");
       expect((await claim("-123")).rowCount).toBe(0);
