@@ -8,11 +8,11 @@ vi.mock("@/lib/env/server", () => ({
 }));
 import { GET } from "./route";
 
-it("blocks unsigned calls and accepts the existing Vercel cron credential", async () => {
+it("blocks unsigned calls and leaves Assistant work delivery disabled", async () => {
   const endpoint = "https://atlas.example.test/api/cron/work-priorities";
   expect((await GET(new NextRequest(endpoint))).status).toBe(401);
   expect(run).not.toHaveBeenCalled();
-  run.mockResolvedValue({ status: "sent" });
+
   expect(
     (
       await GET(
@@ -22,5 +22,5 @@ it("blocks unsigned calls and accepts the existing Vercel cron credential", asyn
       )
     ).status,
   ).toBe(200);
-  expect(run).toHaveBeenCalledOnce();
+  expect(run).not.toHaveBeenCalled();
 });

@@ -1,10 +1,16 @@
 import { NextRequest } from "next/server";
 import { expect, it, vi } from "vitest";
 
-const deliver = vi.hoisted(() => vi.fn());
+const { deliver, assistant } = vi.hoisted(() => ({
+  deliver: vi.fn(),
+  assistant: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/personal-assistant/reminders", () => ({
-  deliverAssistantReminders: deliver,
+  deliverAssistantReminders: assistant,
+}));
+vi.mock("@/lib/personal-assistant/weekly-infographic", () => ({
+  deliverWeeklyInfographic: deliver,
 }));
 vi.mock("@/lib/env/server", () => ({
   serverEnv: {
@@ -15,7 +21,7 @@ vi.mock("@/lib/env/server", () => ({
 }));
 import { POST } from "./route";
 
-it("only accepts the dedicated scheduler credential before dispatching reminders", async () => {
+it("only accepts the dedicated scheduler credential and only dispatches the household infographic", async () => {
   const url = "https://atlas.example.test/api/cron/pa-reminders";
   expect((await POST(new NextRequest(url))).status).toBe(401);
   expect(
@@ -28,13 +34,14 @@ it("only accepts the dedicated scheduler credential before dispatching reminders
     ).status,
   ).toBe(401);
   expect(deliver).not.toHaveBeenCalled();
-  deliver.mockResolvedValue({ sent: 1, failed: 0, uncertain: 0 });
+  deliver.mockResolvedValue({ status: "sent" });
   const response = await POST(
     new NextRequest(url, {
       headers: { authorization: "Bearer fixture-pa-secret" },
     }),
   );
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ sent: 1, failed: 0, uncertain: 0 });
+  expect(await response.json()).toEqual({ status: "sent" });
   expect(deliver).toHaveBeenCalledOnce();
+  expect(assistant).not.toHaveBeenCalled();
 });

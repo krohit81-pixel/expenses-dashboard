@@ -7,10 +7,7 @@ import { getSendTarget } from "@/services/NotificationChannelService";
 import { createCalendarEvent } from "@/services/CalendarEventService";
 import { telegramProvider } from "@/lib/notifications/providers/telegram";
 import { telegramMessageKind } from "@/lib/telegram/calendar-query";
-import {
-  isAssistantChat,
-  isAssistantUser,
-} from "@/lib/personal-assistant/access";
+import { isAssistantChat } from "@/lib/personal-assistant/access";
 import { answerTelegramCalendarQuestion } from "@/services/TelegramCalendarService";
 
 /**
@@ -115,33 +112,9 @@ export async function POST(request: NextRequest) {
   if (!text || chatId === undefined) {
     return NextResponse.json({ ok: true });
   }
-  if (isAssistantChat(chatId)) {
-    const from = update.message?.from;
-    const messageId = update.message?.message_id;
-    if (
-      !update.message?.sender_chat &&
-      isAssistantUser(from?.id, from?.is_bot) &&
-      from?.id &&
-      messageId
-    ) {
-      // Assistant updates always stop here. They never reach the calendar
-      // intent parser, even if the message contains “remind me”.
-      try {
-        const { handlePersonalAssistant } =
-          await import("@/lib/personal-assistant/assistant");
-        await handlePersonalAssistant({
-          chatId: String(chatId),
-          userId: String(from.id),
-          messageId,
-          sentAt: messageSentAt,
-          text,
-        });
-      } catch {
-        console.error("Atlas assistant request failed");
-      }
-    }
-    return NextResponse.json({ ok: true });
-  }
+  // Keep the retired Assistant chat separate from household Calendar commands.
+  if (isAssistantChat(chatId)) return NextResponse.json({ ok: true });
+
   const kind = telegramMessageKind(text);
   if (kind === "ignore") return NextResponse.json({ ok: true });
 
